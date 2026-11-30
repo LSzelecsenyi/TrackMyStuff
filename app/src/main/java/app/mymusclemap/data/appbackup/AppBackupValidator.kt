@@ -170,11 +170,11 @@ object AppBackupValidator {
             tables.scheduledWorkouts.mapNotNull { row ->
                 val activationId = row.activationId
                 val slotId = row.slotId
-                val periodIndex = row.periodIndex
-                if (activationId == null || slotId == null || periodIndex == null) {
+                val nominalDate = row.nominalDate
+                if (activationId == null || slotId == null || nominalDate == null) {
                     null
                 } else {
-                    Triple(activationId, slotId, periodIndex)
+                    Triple(activationId, slotId, nominalDate)
                 }
             },
             "scheduled_workouts.occurrence",

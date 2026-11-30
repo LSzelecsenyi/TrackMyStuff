@@ -2,6 +2,7 @@ package app.mymusclemap.data.local
 
 import android.content.Context
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
@@ -52,7 +53,7 @@ class WeightDatabaseMigrationTest {
         }
 
         val database = Room.databaseBuilder(context, WeightDatabase::class.java, TEST_DB)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
             .allowMainThreadQueries()
             .build()
         try {
@@ -123,7 +124,7 @@ class WeightDatabaseMigrationTest {
                 MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11,
                 MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16,
                 MIGRATION_16_17,
-                MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24
+                MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25
             )
             .allowMainThreadQueries()
             .build()
@@ -140,7 +141,7 @@ class WeightDatabaseMigrationTest {
             val first = completed.clientWorkoutId
             database.close()
             val reopened = Room.databaseBuilder(context, WeightDatabase::class.java, name)
-                .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+                .addMigrations(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
                 .allowMainThreadQueries()
                 .build()
             try {
@@ -200,7 +201,7 @@ class WeightDatabaseMigrationTest {
         }
 
         val database = Room.databaseBuilder(context, WeightDatabase::class.java, V2_DB)
-            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
             .allowMainThreadQueries()
             .build()
         try {
@@ -267,7 +268,7 @@ class WeightDatabaseMigrationTest {
         }
 
         val database = Room.databaseBuilder(context, WeightDatabase::class.java, V3_DB)
-            .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+            .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
             .allowMainThreadQueries()
             .build()
         try {
@@ -368,7 +369,7 @@ class WeightDatabaseMigrationTest {
         }
 
         val database = Room.databaseBuilder(context, WeightDatabase::class.java, V4_DB)
-            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
             .allowMainThreadQueries()
             .build()
         try {
@@ -439,7 +440,7 @@ class WeightDatabaseMigrationTest {
         )
         helper.writableDatabase.close()
         val migrated = Room.databaseBuilder(context, WeightDatabase::class.java, MIGRATED_DB)
-            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+            .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
             .allowMainThreadQueries()
             .build()
         val fresh = Room.databaseBuilder(context, WeightDatabase::class.java, FRESH_DB)
@@ -546,11 +547,11 @@ class WeightDatabaseMigrationTest {
         }
 
         val database = Room.databaseBuilder(context, WeightDatabase::class.java, V5_DB)
-            .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+            .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
             .allowMainThreadQueries()
             .build()
         try {
-            assertEquals(24, database.openHelper.readableDatabase.version)
+            assertEquals(25, database.openHelper.readableDatabase.version)
             assertEquals(88.3, database.weightMeasurementDao().getByDate("2026-09-15")!!.weightKg, 0.0)
             assertEquals("Húzódzkodás", database.exerciseDao().getById(1)!!.name)
             assertEquals("Push A", database.workoutTemplateDao().getById(1)!!.name)
@@ -721,7 +722,7 @@ class WeightDatabaseMigrationTest {
             .allowMainThreadQueries()
             .build()
         try {
-            assertEquals(24, reopened.openHelper.readableDatabase.version)
+            assertEquals(25, reopened.openHelper.readableDatabase.version)
             val stored = reopened.exerciseDao().getById(exerciseId)!!
                 .toModel(reopened.exerciseDao().getMuscles(exerciseId))
             assertEquals(MuscleGroup.CHEST, stored.primaryMuscle)
@@ -743,7 +744,7 @@ class WeightDatabaseMigrationTest {
             reopened.exerciseDao().insertMuscles(
                 listOf(ExerciseMuscleEntity(neckId, "NECK", "PRIMARY"))
             )
-            assertEquals(24, reopened.openHelper.readableDatabase.version)
+            assertEquals(25, reopened.openHelper.readableDatabase.version)
             val neck = reopened.exerciseDao().getById(neckId)!!
                 .toModel(reopened.exerciseDao().getMuscles(neckId))
             assertEquals(MuscleGroup.NECK, neck.primaryMuscle)
@@ -822,11 +823,11 @@ class WeightDatabaseMigrationTest {
         }
 
         val database = Room.databaseBuilder(context, WeightDatabase::class.java, V6_DB)
-            .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+            .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
             .allowMainThreadQueries()
             .build()
         try {
-            assertEquals(24, database.openHelper.readableDatabase.version)
+            assertEquals(25, database.openHelper.readableDatabase.version)
             val pending = database.scheduledWorkoutDao().getEntity(1)!!
             assertEquals("2026-09-10", pending.scheduledDate)
             assertEquals("2026-09-10", pending.originalScheduledDate)
@@ -954,7 +955,7 @@ class WeightDatabaseMigrationTest {
         created.close()
 
         val migrated = Room.databaseBuilder(context, WeightDatabase::class.java, databaseName)
-            .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+            .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
             .allowMainThreadQueries()
             .build()
         try {
@@ -970,7 +971,7 @@ class WeightDatabaseMigrationTest {
             assertTrue(custom.moveToFirst())
             assertEquals(0, custom.getInt(0))
             custom.close()
-            assertEquals(24, migrated.openHelper.readableDatabase.version)
+            assertEquals(25, migrated.openHelper.readableDatabase.version)
         } finally {
             migrated.close()
         }
@@ -1019,11 +1020,11 @@ class WeightDatabaseMigrationTest {
         }
 
         val database = Room.databaseBuilder(context, WeightDatabase::class.java, name)
-            .addMigrations(MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+            .addMigrations(MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
             .allowMainThreadQueries()
             .build()
         try {
-            assertEquals(24, database.openHelper.readableDatabase.version)
+            assertEquals(25, database.openHelper.readableDatabase.version)
             assertEquals("keep-me", database.workoutSessionDao().getById(1)!!.notes)
             assertTrue(database.achievementDao().unlocks().isEmpty())
             assertTrue(database.achievementDao().events().isEmpty())
@@ -1110,11 +1111,11 @@ class WeightDatabaseMigrationTest {
         }
 
         val database = Room.databaseBuilder(context, WeightDatabase::class.java, name)
-            .addMigrations(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24)
+            .addMigrations(MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
             .allowMainThreadQueries()
             .build()
         try {
-            assertEquals(24, database.openHelper.readableDatabase.version)
+            assertEquals(25, database.openHelper.readableDatabase.version)
             assertEquals(87.0, database.weightMeasurementDao().getByDate("2026-06-01")!!.weightKg, 0.0)
             assertEquals("keep-session", database.workoutSessionDao().getById(1)!!.notes)
             assertEquals(3, database.weeklyWorkoutGoalDao().getAll().single().workoutsPerWeek)
@@ -1214,7 +1215,7 @@ class WeightDatabaseMigrationTest {
         }
 
         val database = Room.databaseBuilder(context, WeightDatabase::class.java, name)
-            .addMigrations(MIGRATION_22_23, MIGRATION_23_24)
+            .addMigrations(MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
             .allowMainThreadQueries()
             .build()
         try {
@@ -1350,11 +1351,11 @@ class WeightDatabaseMigrationTest {
         }
 
         val database = Room.databaseBuilder(context, WeightDatabase::class.java, name)
-            .addMigrations(MIGRATION_22_23, MIGRATION_23_24)
+            .addMigrations(MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25)
             .allowMainThreadQueries()
             .build()
         try {
-            assertEquals(24, database.openHelper.readableDatabase.version)
+            assertEquals(25, database.openHelper.readableDatabase.version)
             val renamed = database.exerciseDao().getById(4)!!
             val custom = database.exerciseDao().getById(5)!!
             assertEquals("Front Squat", renamed.name)
@@ -1418,42 +1419,62 @@ class WeightDatabaseMigrationTest {
         val name = "weight-migration-23-schedules.db"
         context.deleteDatabase(name)
         buildVersion23Database(context, name)
-        val database = Room.databaseBuilder(context, WeightDatabase::class.java, name)
-            .addMigrations(MIGRATION_23_24)
-            .allowMainThreadQueries()
-            .build()
+        val helper = openVersion(context, name, 23)
         try {
-            assertEquals(24, database.openHelper.readableDatabase.version)
-            assertPreservedManualSchedule(database)
-            assertEquals(0, countRows(database, "workout_schedules"))
-            assertEquals(0, countRows(database, "workout_schedule_slots"))
-            assertEquals(0, countRows(database, "workout_schedule_revisions"))
-            assertEquals(0, countRows(database, "workout_schedule_placements"))
-            assertEquals(0, countRows(database, "workout_schedule_activations"))
-            assertEquals(0, countRows(database, "scheduling_entitlement_ledger"))
-            val indexes = scheduledIndexes(database)
+            val db = helper.writableDatabase
+            MIGRATION_23_24.migrate(db)
+            db.version = 24
+            db.execSQL("PRAGMA foreign_keys = ON")
+            assertEquals(24, db.version)
+            db.query(
+                """
+                SELECT scheduledDate, originalScheduledDate, templateName, createdAt, cancelledAt, activationId
+                FROM scheduled_workouts WHERE id = 4
+                """.trimIndent()
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("2026-09-12", cursor.getString(0))
+                assertEquals("2026-09-08", cursor.getString(1))
+                assertEquals("Push", cursor.getString(2))
+                assertEquals(40L, cursor.getLong(3))
+                assertEquals(77L, cursor.getLong(4))
+                assertTrue(cursor.isNull(5))
+            }
+            db.query("SELECT scheduledWorkoutId, notes FROM workout_sessions WHERE id = 8").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(4L, cursor.getLong(0))
+                assertEquals("kept-note", cursor.getString(1))
+            }
+            listOf(
+                "workout_schedules",
+                "workout_schedule_slots",
+                "workout_schedule_revisions",
+                "workout_schedule_placements",
+                "workout_schedule_activations",
+                "scheduling_entitlement_ledger"
+            ).forEach { table ->
+                assertEquals(0, countRows(db, table))
+            }
+            val indexes = indexNames(db, "scheduled_workouts")
             assertTrue(indexes.contains("index_scheduled_workouts_activationId_slotId_periodIndex:1"))
             assertTrue(indexes.contains("index_scheduled_workouts_slotId:0"))
             assertTrue(indexes.contains("index_scheduled_workouts_cancelledAt:0"))
-            val foreignTables = foreignKeyTables(database, "scheduled_workouts")
-            assertTrue(foreignTables.contains("workout_templates"))
-            assertTrue(foreignTables.contains("workout_schedule_activations"))
-            assertTrue(foreignTables.contains("workout_schedule_slots"))
-            val sessionForeignTables = foreignKeyTables(database, "workout_sessions")
-            assertTrue(sessionForeignTables.contains("scheduled_workouts"))
-            assertScheduleConstraints(database)
-            val nextId = database.scheduledWorkoutDao().insert(
-                ScheduledWorkoutEntity(
-                    scheduledDate = "2026-10-01",
-                    originalScheduledDate = "2026-10-01",
-                    templateId = null,
-                    templateName = "Later",
-                    createdAt = 90L
-                )
+            assertTrue(foreignKeyTables(db, "scheduled_workouts").contains("workout_schedule_activations"))
+            assertTrue(foreignKeyTables(db, "workout_sessions").contains("scheduled_workouts"))
+            assertScheduleConstraints(db)
+            db.execSQL(
+                """
+                INSERT INTO scheduled_workouts (
+                    scheduledDate, originalScheduledDate, templateId, templateName, createdAt
+                ) VALUES ('2026-10-01', '2026-10-01', NULL, 'Later', 90)
+                """.trimIndent()
             )
-            assertTrue(nextId > 4L)
+            db.query("SELECT MAX(id) FROM scheduled_workouts").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.getLong(0) > 4L)
+            }
         } finally {
-            database.close()
+            helper.close()
         }
     }
 
@@ -1471,7 +1492,7 @@ class WeightDatabaseMigrationTest {
 
         val database = WeightDatabase.create(context, accountName, allowMainThreadQueries = true)
         try {
-            assertEquals(24, database.openHelper.readableDatabase.version)
+            assertEquals(25, database.openHelper.readableDatabase.version)
             val path = database.openHelper.readableDatabase.path.orEmpty()
             assertTrue(path, path.contains("strict_user_data") && path.endsWith(accountName))
             assertFalse(AccountDatabaseLocation.legacyAccountFile(context, accountName).exists())
@@ -1483,6 +1504,207 @@ class WeightDatabaseMigrationTest {
             destination.delete()
             context.deleteDatabase(accountName)
         }
+    }
+
+    @Test
+    fun migrationFromVersion24KeepsMaterializedOccurrencesAndUsesNominalIdentity() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "weight-migration-24-nominal.db"
+        context.deleteDatabase(name)
+        buildVersion24Database(context, name)
+        val database = Room.databaseBuilder(context, WeightDatabase::class.java, name)
+            .addMigrations(MIGRATION_24_25)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            assertEquals(25, database.openHelper.readableDatabase.version)
+            assertPreservedManualSchedule(database)
+            val wednesday = database.scheduledWorkoutDao().getEntity(20)!!
+            assertEquals(20L, wednesday.id)
+            assertEquals(5L, wednesday.activationId)
+            assertEquals(11L, wednesday.slotId)
+            assertEquals(2, wednesday.periodIndex)
+            assertEquals("2026-03-04", wednesday.nominalDate)
+            assertEquals("2026-03-04", wednesday.scheduledDate)
+            assertEquals("Pull", wednesday.templateName)
+            val linked = database.workoutSessionDao().getById(30)!!
+            assertEquals(20L, linked.scheduledWorkoutId)
+            assertEquals("COMPLETED", linked.status)
+            assertEquals("wednesday-note", linked.notes)
+            assertNominalIdentity(database)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun migrationFromVersion23Through25KeepsManualSchedules() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "weight-migration-23-to-25.db"
+        context.deleteDatabase(name)
+        buildVersion23Database(context, name)
+        val database = Room.databaseBuilder(context, WeightDatabase::class.java, name)
+            .addMigrations(MIGRATION_23_24, MIGRATION_24_25)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            assertEquals(25, database.openHelper.readableDatabase.version)
+            assertPreservedManualSchedule(database)
+            insertOccurrenceFixture(database)
+            database.openHelper.writableDatabase.execSQL(
+                """
+                INSERT INTO scheduled_workouts (
+                    id, scheduledDate, originalScheduledDate, templateId, templateName, createdAt,
+                    activationId, slotId, periodIndex, nominalDate
+                ) VALUES (20, '2026-03-04', '2026-03-04', 1, 'Pull', 51, 5, 11, 2, '2026-03-04')
+                """.trimIndent()
+            )
+            assertNominalIdentity(database)
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun buildVersion24Database(context: Context, name: String) {
+        buildVersion23Database(context, name)
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name)
+                .callback(object : SupportSQLiteOpenHelper.Callback(23) {
+                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = Unit
+                    override fun onUpgrade(
+                        db: androidx.sqlite.db.SupportSQLiteDatabase,
+                        oldVersion: Int,
+                        newVersion: Int
+                    ) = Unit
+                })
+                .build()
+        )
+        helper.writableDatabase.apply {
+            MIGRATION_23_24.migrate(this)
+            execSQL(
+                """
+                INSERT INTO workout_templates (id, name, normalizedName, notes, archived, createdAt, updatedAt)
+                VALUES (1, 'Pull', 'pull', NULL, 0, 1, 1)
+                """.trimIndent()
+            )
+            execSQL(
+                "INSERT INTO workout_schedules (id, name, createdAt, updatedAt, deletedAt) VALUES (1, 'Strength', 1, 2, NULL)"
+            )
+            execSQL("INSERT INTO workout_schedule_slots (id, scheduleId, createdAt) VALUES (11, 1, 3)")
+            execSQL(
+                """
+                INSERT INTO workout_schedule_activations (
+                    id, scheduleId, startsOn, plannedEndsOn, stoppedOn, stopReason, cycleMode,
+                    cycleLengthDays, createdAt, openScheduleId
+                ) VALUES (5, 1, '2026-01-05', NULL, NULL, NULL, 'WEEKLY', 7, 9, 1)
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO scheduled_workouts (
+                    id, scheduledDate, originalScheduledDate, templateId, templateName, createdAt,
+                    activationId, slotId, periodIndex, nominalDate
+                ) VALUES (20, '2026-03-04', '2026-03-04', 1, 'Pull', 51, 5, 11, 2, '2026-03-04')
+                """.trimIndent()
+            )
+            execSQL(
+                """
+                INSERT INTO workout_sessions (
+                    id, templateId, templateName, status, workoutDate, startedAt, finishedAt,
+                    notes, bodyWeightSource, createdAt, updatedAt, scheduledWorkoutId, clientWorkoutId
+                ) VALUES (
+                    30, 1, 'Pull', 'COMPLETED', '2026-03-04', 11, 21,
+                    'wednesday-note', 'UNKNOWN', 11, 21, 20, '22222222-2222-2222-2222-222222222222'
+                )
+                """.trimIndent()
+            )
+            query("PRAGMA wal_checkpoint(FULL)").use { cursor -> cursor.moveToFirst() }
+            version = 24
+            close()
+        }
+        helper.close()
+    }
+
+    private fun insertOccurrenceFixture(database: WeightDatabase) {
+        val db = database.openHelper.writableDatabase
+        db.execSQL(
+            """
+            INSERT INTO workout_templates (id, name, normalizedName, notes, archived, createdAt, updatedAt)
+            VALUES (1, 'Pull', 'pull', NULL, 0, 1, 1)
+            """.trimIndent()
+        )
+        db.execSQL(
+            "INSERT INTO workout_schedules (id, name, createdAt, updatedAt, deletedAt) VALUES (1, 'Strength', 1, 2, NULL)"
+        )
+        db.execSQL("INSERT INTO workout_schedule_slots (id, scheduleId, createdAt) VALUES (11, 1, 3)")
+        db.execSQL(
+            """
+            INSERT INTO workout_schedule_activations (
+                id, scheduleId, startsOn, plannedEndsOn, stoppedOn, stopReason, cycleMode,
+                cycleLengthDays, createdAt, openScheduleId
+            ) VALUES (5, 1, '2026-01-05', NULL, NULL, NULL, 'WEEKLY', 7, 9, 1)
+            """.trimIndent()
+        )
+    }
+
+    private suspend fun assertNominalIdentity(database: WeightDatabase) {
+        val indexes = scheduledIndexes(database)
+        assertTrue(indexes.contains("index_scheduled_workouts_activationId_slotId_nominalDate:1"))
+        assertFalse(indexes.any { it.startsWith("index_scheduled_workouts_activationId_slotId_periodIndex:") })
+        val activationIndexes = tableIndexes(database, "workout_schedule_activations")
+        assertTrue(activationIndexes.contains("index_workout_schedule_activations_openScheduleId:1"))
+        database.openHelper.writableDatabase.execSQL(
+            """
+            INSERT INTO scheduled_workouts (
+                id, scheduledDate, originalScheduledDate, templateId, templateName, createdAt,
+                activationId, slotId, periodIndex, nominalDate
+            ) VALUES (21, '2026-03-06', '2026-03-06', 1, 'Pull', 52, 5, 11, 2, '2026-03-06')
+            """.trimIndent()
+        )
+        val friday = database.scheduledWorkoutDao().getEntity(21)!!
+        assertEquals(20L, database.scheduledWorkoutDao().getEntity(20)!!.id)
+        assertEquals(2, friday.periodIndex)
+        assertEquals("2026-03-06", friday.nominalDate)
+        assertEquals(5L, friday.activationId)
+        assertEquals(11L, friday.slotId)
+        assertConstraint(
+            database.openHelper.writableDatabase,
+            """
+            INSERT INTO scheduled_workouts (
+                id, scheduledDate, originalScheduledDate, templateId, templateName, createdAt,
+                activationId, slotId, periodIndex, nominalDate
+            ) VALUES (22, '2026-03-11', '2026-03-11', 1, 'Pull', 53, 5, 11, 9, '2026-03-04')
+            """.trimIndent(),
+            "UNIQUE"
+        )
+        database.openHelper.writableDatabase.execSQL(
+            """
+            INSERT INTO scheduled_workouts (
+                scheduledDate, originalScheduledDate, templateId, templateName, createdAt,
+                activationId, slotId, periodIndex, nominalDate
+            ) VALUES ('2026-04-01', '2026-04-01', NULL, 'Manual A', 60, NULL, NULL, NULL, NULL)
+            """.trimIndent()
+        )
+        database.openHelper.writableDatabase.execSQL(
+            """
+            INSERT INTO scheduled_workouts (
+                scheduledDate, originalScheduledDate, templateId, templateName, createdAt,
+                activationId, slotId, periodIndex, nominalDate
+            ) VALUES ('2026-04-02', '2026-04-02', NULL, 'Manual B', 61, NULL, NULL, NULL, NULL)
+            """.trimIndent()
+        )
+        val manualIds = database.openHelper.readableDatabase.query(
+            "SELECT id FROM scheduled_workouts WHERE activationId IS NULL AND slotId IS NULL AND nominalDate IS NULL ORDER BY id"
+        ).use { cursor ->
+            val ids = mutableListOf<Long>()
+            while (cursor.moveToNext()) {
+                ids += cursor.getLong(0)
+            }
+            ids
+        }
+        assertTrue(manualIds.contains(4L))
+        assertTrue(manualIds.size >= 3)
     }
 
     private fun buildVersion23Database(context: Context, name: String) {
@@ -1549,8 +1771,7 @@ class WeightDatabaseMigrationTest {
         assertEquals("11111111-1111-1111-1111-111111111111", session.clientWorkoutId)
     }
 
-    private fun assertScheduleConstraints(database: WeightDatabase) {
-        val db = database.openHelper.writableDatabase
+    private fun assertScheduleConstraints(db: SupportSQLiteDatabase) {
         db.execSQL(
             """
             INSERT INTO workout_templates (id, name, normalizedName, notes, archived, createdAt, updatedAt)
@@ -1564,7 +1785,7 @@ class WeightDatabaseMigrationTest {
             "INSERT INTO workout_schedules (id, name, createdAt, updatedAt, deletedAt) VALUES (2, 'Conditioning', 1, 2, NULL)"
         )
         db.execSQL("INSERT INTO workout_schedule_slots (id, scheduleId, createdAt) VALUES (11, 1, 3)")
-        assertConstraint(database, "DELETE FROM workout_schedules WHERE id = 1", "FOREIGN KEY")
+        assertConstraint(db, "DELETE FROM workout_schedules WHERE id = 1", "FOREIGN KEY")
         db.execSQL("DELETE FROM workout_schedule_slots WHERE id = 11")
         db.execSQL("INSERT INTO workout_schedule_slots (scheduleId, createdAt) VALUES (1, 4)")
         val reused = db.query("SELECT id FROM workout_schedule_slots").use { cursor ->
@@ -1573,7 +1794,7 @@ class WeightDatabaseMigrationTest {
         }
         assertEquals(12L, reused)
         assertConstraint(
-            database,
+            db,
             "INSERT INTO workout_schedule_slots (id, scheduleId, createdAt) VALUES (13, 99, 1)",
             "FOREIGN KEY"
         )
@@ -1584,7 +1805,7 @@ class WeightDatabaseMigrationTest {
             """.trimIndent()
         )
         assertConstraint(
-            database,
+            db,
             """
             INSERT INTO workout_schedule_revisions (id, scheduleId, effectiveFrom, cycleMode, cycleLengthDays)
             VALUES (4, 1, '2026-01-01', 'AB', 14)
@@ -1609,7 +1830,7 @@ class WeightDatabaseMigrationTest {
             """.trimIndent()
         )
         assertConstraint(
-            database,
+            db,
             """
             INSERT INTO workout_schedule_placements (
                 id, revisionId, slotId, dayIndex, position, templateId, templateName
@@ -1618,7 +1839,7 @@ class WeightDatabaseMigrationTest {
             "UNIQUE"
         )
         assertConstraint(
-            database,
+            db,
             """
             INSERT INTO workout_schedule_placements (
                 id, revisionId, slotId, dayIndex, position, templateId, templateName
@@ -1627,7 +1848,7 @@ class WeightDatabaseMigrationTest {
             "UNIQUE"
         )
         assertConstraint(
-            database,
+            db,
             """
             INSERT INTO workout_schedule_placements (
                 id, revisionId, slotId, dayIndex, position, templateId, templateName
@@ -1652,7 +1873,7 @@ class WeightDatabaseMigrationTest {
             """.trimIndent()
         )
         assertConstraint(
-            database,
+            db,
             """
             INSERT INTO workout_schedule_activations (
                 id, scheduleId, startsOn, plannedEndsOn, stoppedOn, stopReason, cycleMode,
@@ -1689,7 +1910,7 @@ class WeightDatabaseMigrationTest {
             """.trimIndent()
         )
         assertConstraint(
-            database,
+            db,
             """
             INSERT INTO scheduled_workouts (
                 id, scheduledDate, originalScheduledDate, templateId, templateName, createdAt,
@@ -1699,7 +1920,7 @@ class WeightDatabaseMigrationTest {
             "UNIQUE"
         )
         assertConstraint(
-            database,
+            db,
             """
             INSERT INTO scheduled_workouts (
                 id, scheduledDate, originalScheduledDate, templateId, templateName, createdAt,
@@ -1710,9 +1931,9 @@ class WeightDatabaseMigrationTest {
         )
     }
 
-    private fun assertConstraint(database: WeightDatabase, sql: String, expected: String) {
+    private fun assertConstraint(db: SupportSQLiteDatabase, sql: String, expected: String) {
         val message = try {
-            database.openHelper.writableDatabase.execSQL(sql)
+            db.execSQL(sql)
             null
         } catch (error: Exception) {
             val messages = ArrayList<String>()
@@ -1724,6 +1945,47 @@ class WeightDatabaseMigrationTest {
             messages.joinToString(" ")
         }
         assertTrue(message, message != null && message.contains(expected, ignoreCase = true))
+    }
+
+    private fun openVersion(context: Context, name: String, version: Int): SupportSQLiteOpenHelper {
+        return FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context)
+                .name(name)
+                .callback(object : SupportSQLiteOpenHelper.Callback(version) {
+                    override fun onCreate(db: SupportSQLiteDatabase) = Unit
+                    override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                })
+                .build()
+        )
+    }
+
+    private fun countRows(db: SupportSQLiteDatabase, table: String): Int {
+        db.query("SELECT COUNT(*) FROM `$table`").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            return cursor.getInt(0)
+        }
+    }
+
+    private fun indexNames(db: SupportSQLiteDatabase, table: String): List<String> {
+        val indexes = mutableListOf<String>()
+        db.query("PRAGMA index_list('$table')").use { cursor ->
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(cursor.getColumnIndexOrThrow("name"))
+                if (name.startsWith("sqlite_autoindex")) continue
+                indexes += "$name:${cursor.getInt(cursor.getColumnIndexOrThrow("unique"))}"
+            }
+        }
+        return indexes
+    }
+
+    private fun foreignKeyTables(db: SupportSQLiteDatabase, table: String): Set<String> {
+        val tables = mutableSetOf<String>()
+        db.query("PRAGMA foreign_key_list(`$table`)").use { cursor ->
+            while (cursor.moveToNext()) {
+                tables += cursor.getString(cursor.getColumnIndexOrThrow("table"))
+            }
+        }
+        return tables
     }
 
     private fun countRows(database: WeightDatabase, table: String): Int {

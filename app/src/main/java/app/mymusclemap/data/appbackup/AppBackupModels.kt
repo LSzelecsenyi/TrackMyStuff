@@ -70,7 +70,8 @@ object AppBackupFormat {
      * Schedule definitions, activation history, the entitlement ledger, and the
      * occurrence columns on scheduled workouts. Older archives omit them. Restoring
      * an older archive clears those tables so a legacy file cannot leave a recurring
-     * schedule behind.
+     * schedule behind. Occurrence identity inside this version is
+     * (activationId, slotId, nominalDate); the stored fields did not change.
      */
     const val ARCHIVE_SCHEDULE_SCHEMA_VERSION = 17
     const val CONTAINER_VERSION = 1

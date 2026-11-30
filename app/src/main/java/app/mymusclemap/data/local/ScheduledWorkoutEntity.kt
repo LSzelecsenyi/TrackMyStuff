@@ -35,11 +35,12 @@ import androidx.room.PrimaryKey
         Index(value = ["templateId"]),
         Index(value = ["cancelledAt"]),
         Index(value = ["slotId"]),
-        // SQLite treats NULLs as distinct, so manual rows (all three null) do not collide.
-        // Room 2.8 @Index cannot express WHERE activationId IS NOT NULL, and a partial
-        // index created only in SQL would fail TableInfo equality. This unique index is
-        // the same constraint for fully populated occurrence keys.
-        Index(value = ["activationId", "slotId", "periodIndex"], unique = true)
+        // Recurring identity is the nominal date, not the cycle ordinal. One slot can
+        // land twice in the same period after a mid-cycle revision. SQLite treats NULLs
+        // as distinct, so manual rows (these columns null) do not collide. Room 2.8
+        // cannot express a partial index; this full unique index matches fresh and
+        // migrated databases.
+        Index(value = ["activationId", "slotId", "nominalDate"], unique = true)
     ]
 )
 data class ScheduledWorkoutEntity(

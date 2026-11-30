@@ -1019,6 +1019,18 @@ val MIGRATION_23_24 = object : Migration(23, 24) {
     }
 }
 
+val MIGRATION_24_25 = object : Migration(24, 25) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP INDEX IF EXISTS `index_scheduled_workouts_activationId_slotId_periodIndex`")
+        db.execSQL(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS `index_scheduled_workouts_activationId_slotId_nominalDate`
+            ON `scheduled_workouts` (`activationId`, `slotId`, `nominalDate`)
+            """.trimIndent()
+        )
+    }
+}
+
 val MIGRATION_22_23 = object : Migration(22, 23) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `exercises` ADD COLUMN `catalogKey` TEXT")

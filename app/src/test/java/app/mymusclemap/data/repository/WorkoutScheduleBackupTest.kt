@@ -116,6 +116,78 @@ class WorkoutScheduleBackupTest {
     }
 
     @Test
+    fun archiveRoundTripKeepsWednesdayAndFridayInTheSamePeriod() = runTest {
+        val friday = ScheduledWorkoutEntity(
+            id = 21,
+            scheduledDate = "2026-03-07",
+            originalScheduledDate = "2026-03-06",
+            templateId = 80,
+            templateName = "Pull",
+            createdAt = 42,
+            activationId = 5,
+            slotId = 11,
+            periodIndex = 2,
+            nominalDate = "2026-03-06"
+        )
+        val secondManual = ScheduledWorkoutEntity(
+            id = 10,
+            scheduledDate = "2026-04-03",
+            originalScheduledDate = "2026-04-03",
+            templateId = null,
+            templateName = "Manual",
+            createdAt = 43
+        )
+        val tables = scheduleTables().copy(
+            scheduledWorkouts = scheduleTables().scheduledWorkouts + friday + secondManual
+        )
+        database.appBackupDao().replaceAll(tables)
+        val exported = ByteArrayOutputStream()
+        assertEquals(app.mymusclemap.data.appbackup.AppBackupWriteResult.Written(0), repository().exportArchive(source(), exported))
+        val manifest = JSONObject(zipText(exported.toByteArray(), AppBackupFormat.ARCHIVE_MANIFEST))
+        assertEquals(AppBackupFormat.ARCHIVE_SCHEDULE_SCHEMA_VERSION, manifest.getInt("dataSchemaVersion"))
+
+        val restored = repository().restore(ByteArrayInputStream(exported.toByteArray()))
+        assertEquals(AppBackupRestoreResult.Success, restored)
+        val workouts = database.appBackupDao().getScheduledWorkouts().sortedBy { it.id }
+        assertEquals(listOf(9L, 10L, 20L, 21L), workouts.map { it.id })
+        val wednesday = workouts.first { it.id == 20L }
+        val restoredFriday = workouts.first { it.id == 21L }
+        assertEquals(wednesday.activationId, restoredFriday.activationId)
+        assertEquals(wednesday.slotId, restoredFriday.slotId)
+        assertEquals(wednesday.periodIndex, restoredFriday.periodIndex)
+        assertEquals("2026-03-04", wednesday.nominalDate)
+        assertEquals("2026-03-06", restoredFriday.nominalDate)
+        assertNull(workouts.first { it.id == 9L }.activationId)
+        assertNull(workouts.first { it.id == 10L }.nominalDate)
+        assertEquals(20L, database.workoutSessionDao().getById(8)!!.scheduledWorkoutId)
+        assertEquals("kept-note", database.workoutSessionDao().getById(8)!!.notes)
+    }
+
+    @Test
+    fun archiveRejectsDuplicateNominalIdentityWhenThePeriodDiffers() = runTest {
+        database.appBackupDao().replaceAll(scheduleTables())
+        val exported = ByteArrayOutputStream()
+        repository().exportArchive(source(), exported)
+        val corrupt = rewriteData(exported.toByteArray()) { root ->
+            val workouts = root.getJSONObject("tables").getJSONArray("scheduled_workouts")
+            val sourceRow = (0 until workouts.length())
+                .map { workouts.getJSONObject(it) }
+                .first { !it.isNull("activationId") }
+            val copy = JSONObject(sourceRow.toString())
+            copy.put("id", 77)
+            copy.put("scheduledDate", "2026-05-01")
+            copy.put("periodIndex", 9)
+            workouts.put(copy)
+        }
+        val restored = repository().restore(ByteArrayInputStream(corrupt))
+        val failure = restored as AppBackupRestoreResult.Invalid
+        assertEquals(AppBackupErrorCode.DuplicateKey, failure.errors.first().code)
+        assertEquals("scheduled_workouts.occurrence", failure.errors.first().detail)
+        assertEquals(20L, database.workoutSessionDao().getById(8)!!.scheduledWorkoutId)
+        assertEquals(2, database.appBackupDao().getScheduledWorkouts().size)
+    }
+
+    @Test
     fun legacyArchiveDropsScheduleDefinitionsAndOccurrenceIdentity() = runTest {
         database.appBackupDao().replaceAll(scheduleTables())
         val loaded = database.appBackupDao().loadTables()

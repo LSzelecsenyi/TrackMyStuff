@@ -38,7 +38,7 @@ import androidx.room.RoomDatabase
         FreeAccessReleasedExerciseEntity::class,
         FreeAccessKnownExerciseEntity::class
     ],
-    version = 24,
+    version = 25,
     exportSchema = true
 )
 abstract class WeightDatabase : RoomDatabase() {
@@ -103,7 +103,8 @@ abstract class WeightDatabase : RoomDatabase() {
                     MIGRATION_20_21,
                     MIGRATION_21_22,
                     MIGRATION_22_23,
-                    MIGRATION_23_24
+                    MIGRATION_23_24,
+                    MIGRATION_24_25
                 )
                 .build()
         }
