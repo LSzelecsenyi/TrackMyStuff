@@ -9,6 +9,12 @@ import app.mymusclemap.data.local.ExerciseMuscleEntity
 import app.mymusclemap.data.local.ProgressEventEntity
 import app.mymusclemap.data.local.ProgressPhotoEntity
 import app.mymusclemap.data.local.ScheduledWorkoutEntity
+import app.mymusclemap.data.local.SchedulingEntitlementLedgerEntity
+import app.mymusclemap.data.local.WorkoutScheduleActivationEntity
+import app.mymusclemap.data.local.WorkoutScheduleEntity
+import app.mymusclemap.data.local.WorkoutSchedulePlacementEntity
+import app.mymusclemap.data.local.WorkoutScheduleRevisionEntity
+import app.mymusclemap.data.local.WorkoutScheduleSlotEntity
 import app.mymusclemap.data.local.TargetWeightGoalEntity
 import app.mymusclemap.data.local.UnlockedAchievementEntity
 import app.mymusclemap.data.local.WeightMeasurementEntity
@@ -223,6 +229,15 @@ object AppBackupJson {
                             .put("templateName", row.templateName)
                             .put("createdAt", row.createdAt)
                             .put("cancelledAt", nullable(row.cancelledAt))
+                            .apply {
+                                if (snapshot.schemaVersion >= AppBackupFormat.ARCHIVE_SCHEDULE_SCHEMA_VERSION) {
+                                    put("activationId", nullable(row.activationId))
+                                    put("slotId", nullable(row.slotId))
+                                    put("periodIndex", nullable(row.periodIndex))
+                                    put("nominalDate", nullable(row.nominalDate))
+                                    put("entitlementSuspendedOn", nullable(row.entitlementSuspendedOn))
+                                }
+                            }
                     )
                 }
             }
@@ -458,6 +473,9 @@ object AppBackupJson {
                 }
             )
         }
+        if (snapshot.schemaVersion >= AppBackupFormat.ARCHIVE_SCHEDULE_SCHEMA_VERSION) {
+            putScheduleTables(tables, snapshot)
+        }
         snapshot.tables.freeAccess?.let { access ->
             tables.put(
                 AppBackupFormat.TABLE_FREE_ACCESS,
@@ -479,6 +497,103 @@ object AppBackupJson {
         }
         root.put("settings", settings)
         return root.toString(2) + "\n"
+    }
+
+    private fun putScheduleTables(tables: JSONObject, snapshot: AppBackupSnapshot) {
+        tables.put(
+            AppBackupFormat.TABLE_WORKOUT_SCHEDULES,
+            JSONArray().also { array ->
+                snapshot.tables.workoutSchedules.sortedBy { it.id }.forEach { row ->
+                    array.put(
+                        JSONObject()
+                            .put("id", row.id)
+                            .put("name", row.name)
+                            .put("createdAt", row.createdAt)
+                            .put("updatedAt", row.updatedAt)
+                            .put("deletedAt", nullable(row.deletedAt))
+                    )
+                }
+            }
+        )
+        tables.put(
+            AppBackupFormat.TABLE_WORKOUT_SCHEDULE_SLOTS,
+            JSONArray().also { array ->
+                snapshot.tables.workoutScheduleSlots.sortedBy { it.id }.forEach { row ->
+                    array.put(
+                        JSONObject()
+                            .put("id", row.id)
+                            .put("scheduleId", row.scheduleId)
+                            .put("createdAt", row.createdAt)
+                    )
+                }
+            }
+        )
+        tables.put(
+            AppBackupFormat.TABLE_WORKOUT_SCHEDULE_REVISIONS,
+            JSONArray().also { array ->
+                snapshot.tables.workoutScheduleRevisions.sortedBy { it.id }.forEach { row ->
+                    array.put(
+                        JSONObject()
+                            .put("id", row.id)
+                            .put("scheduleId", row.scheduleId)
+                            .put("effectiveFrom", row.effectiveFrom)
+                            .put("cycleMode", row.cycleMode)
+                            .put("cycleLengthDays", row.cycleLengthDays)
+                    )
+                }
+            }
+        )
+        tables.put(
+            AppBackupFormat.TABLE_WORKOUT_SCHEDULE_PLACEMENTS,
+            JSONArray().also { array ->
+                snapshot.tables.workoutSchedulePlacements.sortedBy { it.id }.forEach { row ->
+                    array.put(
+                        JSONObject()
+                            .put("id", row.id)
+                            .put("revisionId", row.revisionId)
+                            .put("slotId", row.slotId)
+                            .put("dayIndex", row.dayIndex)
+                            .put("position", row.position)
+                            .put("templateId", nullable(row.templateId))
+                            .put("templateName", row.templateName)
+                    )
+                }
+            }
+        )
+        tables.put(
+            AppBackupFormat.TABLE_WORKOUT_SCHEDULE_ACTIVATIONS,
+            JSONArray().also { array ->
+                snapshot.tables.workoutScheduleActivations.sortedBy { it.id }.forEach { row ->
+                    array.put(
+                        JSONObject()
+                            .put("id", row.id)
+                            .put("scheduleId", row.scheduleId)
+                            .put("startsOn", row.startsOn)
+                            .put("plannedEndsOn", nullable(row.plannedEndsOn))
+                            .put("stoppedOn", nullable(row.stoppedOn))
+                            .put("stopReason", nullable(row.stopReason))
+                            .put("cycleMode", row.cycleMode)
+                            .put("cycleLengthDays", row.cycleLengthDays)
+                            .put("createdAt", row.createdAt)
+                            .put("openScheduleId", nullable(row.openScheduleId))
+                    )
+                }
+            }
+        )
+        tables.put(
+            AppBackupFormat.TABLE_SCHEDULING_ENTITLEMENT_LEDGER,
+            JSONArray().also { array ->
+                snapshot.tables.schedulingEntitlementLedger.sortedBy { it.id }.forEach { row ->
+                    array.put(
+                        JSONObject()
+                            .put("id", row.id)
+                            .put("openEnded", row.openEnded)
+                            .put("horizonUntilEpochMillis", nullable(row.horizonUntilEpochMillis))
+                            .put("lastReconciledAtEpochMillis", nullable(row.lastReconciledAtEpochMillis))
+                    )
+                }
+            }
+        )
     }
 
     fun parse(bytes: ByteArray): AppBackupParseResult {
@@ -586,6 +701,15 @@ object AppBackupJson {
         if (replacesTargetWeightGoals) {
             requireJsonArray(tablesObject, AppBackupFormat.TABLE_TARGET_WEIGHT_GOALS, errors)
         }
+        val replacesScheduleDefinitions = version >= AppBackupFormat.ARCHIVE_SCHEDULE_SCHEMA_VERSION
+        if (replacesScheduleDefinitions) {
+            requireJsonArray(tablesObject, AppBackupFormat.TABLE_WORKOUT_SCHEDULES, errors)
+            requireJsonArray(tablesObject, AppBackupFormat.TABLE_WORKOUT_SCHEDULE_SLOTS, errors)
+            requireJsonArray(tablesObject, AppBackupFormat.TABLE_WORKOUT_SCHEDULE_REVISIONS, errors)
+            requireJsonArray(tablesObject, AppBackupFormat.TABLE_WORKOUT_SCHEDULE_PLACEMENTS, errors)
+            requireJsonArray(tablesObject, AppBackupFormat.TABLE_WORKOUT_SCHEDULE_ACTIVATIONS, errors)
+            requireJsonArray(tablesObject, AppBackupFormat.TABLE_SCHEDULING_ENTITLEMENT_LEDGER, errors)
+        }
         if (errors.isNotEmpty()) {
             return AppBackupParseResult.Failure(errors)
         }
@@ -675,14 +799,70 @@ object AppBackupJson {
                 emptyList()
             },
             replacesTargetWeightGoals = replacesTargetWeightGoals,
-            freeAccess = parseFreeAccess(tablesObject, errors)
+            freeAccess = parseFreeAccess(tablesObject, errors),
+            workoutSchedules = if (replacesScheduleDefinitions) {
+                parseArray(tablesObject, AppBackupFormat.TABLE_WORKOUT_SCHEDULES, errors) {
+                    parseWorkoutSchedule(it, errors)
+                }
+            } else {
+                emptyList()
+            },
+            workoutScheduleSlots = if (replacesScheduleDefinitions) {
+                parseArray(tablesObject, AppBackupFormat.TABLE_WORKOUT_SCHEDULE_SLOTS, errors) {
+                    parseWorkoutScheduleSlot(it, errors)
+                }
+            } else {
+                emptyList()
+            },
+            workoutScheduleRevisions = if (replacesScheduleDefinitions) {
+                parseArray(tablesObject, AppBackupFormat.TABLE_WORKOUT_SCHEDULE_REVISIONS, errors) {
+                    parseWorkoutScheduleRevision(it, errors)
+                }
+            } else {
+                emptyList()
+            },
+            workoutSchedulePlacements = if (replacesScheduleDefinitions) {
+                parseArray(tablesObject, AppBackupFormat.TABLE_WORKOUT_SCHEDULE_PLACEMENTS, errors) {
+                    parseWorkoutSchedulePlacement(it, errors)
+                }
+            } else {
+                emptyList()
+            },
+            workoutScheduleActivations = if (replacesScheduleDefinitions) {
+                parseArray(tablesObject, AppBackupFormat.TABLE_WORKOUT_SCHEDULE_ACTIVATIONS, errors) {
+                    parseWorkoutScheduleActivation(it, errors)
+                }
+            } else {
+                emptyList()
+            },
+            schedulingEntitlementLedger = if (replacesScheduleDefinitions) {
+                parseArray(tablesObject, AppBackupFormat.TABLE_SCHEDULING_ENTITLEMENT_LEDGER, errors) {
+                    parseSchedulingEntitlementLedger(it, errors)
+                }
+            } else {
+                emptyList()
+            },
+            replacesScheduleDefinitions = replacesScheduleDefinitions
+        )
+        val hydratedScheduled = hydrateScheduledTemplateNames(
+            parsedTables.scheduledWorkouts,
+            parsedTables.workoutTemplates
         )
         val tables = parsedTables.copy(
             exercises = CatalogKeyClaims.sanitize(parsedTables.exercises),
-            scheduledWorkouts = hydrateScheduledTemplateNames(
-                parsedTables.scheduledWorkouts,
-                parsedTables.workoutTemplates
-            )
+            scheduledWorkouts = if (replacesScheduleDefinitions) {
+                hydratedScheduled
+            } else {
+                hydratedScheduled.map { row ->
+                    row.copy(
+                        activationId = null,
+                        slotId = null,
+                        periodIndex = null,
+                        nominalDate = null,
+                        entitlementSuspendedOn = null
+                    )
+                }
+            }
         )
         val settings = parseSettings(settingsObject, errors)
         if (errors.isNotEmpty()) {
@@ -1070,7 +1250,116 @@ object AppBackupJson {
             templateId = templateId,
             templateName = templateName,
             createdAt = createdAt,
-            cancelledAt = cancelledAt
+            cancelledAt = cancelledAt,
+            activationId = obj.optionalNullableId("activationId", errors),
+            slotId = obj.optionalNullableId("slotId", errors),
+            periodIndex = obj.optionalNullableInt("periodIndex", errors),
+            nominalDate = obj.optionalNullableString("nominalDate", errors),
+            entitlementSuspendedOn = obj.optionalNullableString("entitlementSuspendedOn", errors)
+        )
+    }
+
+    private fun parseWorkoutSchedule(
+        obj: JSONObject,
+        errors: MutableList<AppBackupError>
+    ): WorkoutScheduleEntity? {
+        val id = obj.requiredId("id", errors) ?: return null
+        val name = obj.requiredString("name", errors) ?: return null
+        val createdAt = obj.requiredLong("createdAt", errors) ?: return null
+        val updatedAt = obj.requiredLong("updatedAt", errors) ?: return null
+        return WorkoutScheduleEntity(
+            id = id,
+            name = name,
+            createdAt = createdAt,
+            updatedAt = updatedAt,
+            deletedAt = obj.optionalNullableLong("deletedAt", errors)
+        )
+    }
+
+    private fun parseWorkoutScheduleSlot(
+        obj: JSONObject,
+        errors: MutableList<AppBackupError>
+    ): WorkoutScheduleSlotEntity? {
+        val id = obj.requiredId("id", errors) ?: return null
+        val scheduleId = obj.requiredId("scheduleId", errors) ?: return null
+        val createdAt = obj.requiredLong("createdAt", errors) ?: return null
+        return WorkoutScheduleSlotEntity(id = id, scheduleId = scheduleId, createdAt = createdAt)
+    }
+
+    private fun parseWorkoutScheduleRevision(
+        obj: JSONObject,
+        errors: MutableList<AppBackupError>
+    ): WorkoutScheduleRevisionEntity? {
+        val id = obj.requiredId("id", errors) ?: return null
+        val scheduleId = obj.requiredId("scheduleId", errors) ?: return null
+        val effectiveFrom = obj.requiredString("effectiveFrom", errors) ?: return null
+        val cycleMode = obj.requiredString("cycleMode", errors) ?: return null
+        val cycleLengthDays = obj.requiredInt("cycleLengthDays", errors) ?: return null
+        return WorkoutScheduleRevisionEntity(
+            id = id,
+            scheduleId = scheduleId,
+            effectiveFrom = effectiveFrom,
+            cycleMode = cycleMode,
+            cycleLengthDays = cycleLengthDays
+        )
+    }
+
+    private fun parseWorkoutSchedulePlacement(
+        obj: JSONObject,
+        errors: MutableList<AppBackupError>
+    ): WorkoutSchedulePlacementEntity? {
+        val id = obj.requiredId("id", errors) ?: return null
+        val revisionId = obj.requiredId("revisionId", errors) ?: return null
+        val slotId = obj.requiredId("slotId", errors) ?: return null
+        val dayIndex = obj.requiredInt("dayIndex", errors) ?: return null
+        val position = obj.requiredInt("position", errors) ?: return null
+        val templateName = obj.requiredString("templateName", errors) ?: return null
+        return WorkoutSchedulePlacementEntity(
+            id = id,
+            revisionId = revisionId,
+            slotId = slotId,
+            dayIndex = dayIndex,
+            position = position,
+            templateId = obj.optionalNullableId("templateId", errors),
+            templateName = templateName
+        )
+    }
+
+    private fun parseWorkoutScheduleActivation(
+        obj: JSONObject,
+        errors: MutableList<AppBackupError>
+    ): WorkoutScheduleActivationEntity? {
+        val id = obj.requiredId("id", errors) ?: return null
+        val scheduleId = obj.requiredId("scheduleId", errors) ?: return null
+        val startsOn = obj.requiredString("startsOn", errors) ?: return null
+        val cycleMode = obj.requiredString("cycleMode", errors) ?: return null
+        val cycleLengthDays = obj.requiredInt("cycleLengthDays", errors) ?: return null
+        val createdAt = obj.requiredLong("createdAt", errors) ?: return null
+        return WorkoutScheduleActivationEntity(
+            id = id,
+            scheduleId = scheduleId,
+            startsOn = startsOn,
+            plannedEndsOn = obj.optionalNullableString("plannedEndsOn", errors),
+            stoppedOn = obj.optionalNullableString("stoppedOn", errors),
+            stopReason = obj.optionalNullableString("stopReason", errors),
+            cycleMode = cycleMode,
+            cycleLengthDays = cycleLengthDays,
+            createdAt = createdAt,
+            openScheduleId = obj.optionalNullableId("openScheduleId", errors)
+        )
+    }
+
+    private fun parseSchedulingEntitlementLedger(
+        obj: JSONObject,
+        errors: MutableList<AppBackupError>
+    ): SchedulingEntitlementLedgerEntity? {
+        val id = obj.requiredInt("id", errors) ?: return null
+        val openEnded = obj.requiredBoolean("openEnded", errors) ?: return null
+        return SchedulingEntitlementLedgerEntity(
+            id = id,
+            openEnded = openEnded,
+            horizonUntilEpochMillis = obj.optionalNullableLong("horizonUntilEpochMillis", errors),
+            lastReconciledAtEpochMillis = obj.optionalNullableLong("lastReconciledAtEpochMillis", errors)
         )
     }
 

@@ -18,8 +18,14 @@ import app.mymusclemap.domain.exercise.MuscleGroup
 import app.mymusclemap.domain.exercise.MuscleRole
 import app.mymusclemap.domain.exercise.ResistanceBasis
 import app.mymusclemap.domain.exercise.WeightInterpretation
+import app.mymusclemap.data.local.SchedulingEntitlementLedgerEntity
+import app.mymusclemap.data.local.WorkoutScheduleActivationEntity
+import app.mymusclemap.data.local.WorkoutSchedulePlacementEntity
+import app.mymusclemap.data.local.WorkoutScheduleRevisionEntity
 import app.mymusclemap.domain.workout.BodyWeightSource
 import app.mymusclemap.domain.workout.PlannedLoadKind
+import app.mymusclemap.domain.workout.ScheduleCycleMode
+import app.mymusclemap.domain.workout.ScheduleStopReason
 import app.mymusclemap.domain.workout.SessionSetStatus
 import app.mymusclemap.domain.workout.SessionStatus
 import app.mymusclemap.domain.workout.WeeklyGoalLogic
@@ -158,7 +164,22 @@ object AppBackupValidator {
             if (it.templateName.isBlank()) {
                 errors += AppBackupError(AppBackupErrorCode.InvalidValue, "scheduled_workouts.templateName")
             }
+            validateScheduledOccurrence(it, errors)
         }
+        requireUnique(
+            tables.scheduledWorkouts.mapNotNull { row ->
+                val activationId = row.activationId
+                val slotId = row.slotId
+                val periodIndex = row.periodIndex
+                if (activationId == null || slotId == null || periodIndex == null) {
+                    null
+                } else {
+                    Triple(activationId, slotId, periodIndex)
+                }
+            },
+            "scheduled_workouts.occurrence",
+            errors
+        )
         tables.workoutSessions.forEach {
             requireIsoDate(it.workoutDate, "workout_sessions.workoutDate", errors)
             it.bodyWeightSourceDate?.let { date ->
@@ -277,6 +298,9 @@ object AppBackupValidator {
             if (templateId != null && templateId !in templateIds) {
                 errors += AppBackupError(AppBackupErrorCode.MissingRelation, "scheduled_workouts.templateId")
             }
+        }
+        if (tables.replacesScheduleDefinitions) {
+            validateScheduleDefinitions(tables, templateIds, errors)
         }
         tables.workoutSessions.forEach { session ->
             val templateId = session.templateId
@@ -397,6 +421,229 @@ object AppBackupValidator {
             }
         }
         return errors.distinct()
+    }
+
+    private fun validateScheduledOccurrence(
+        row: app.mymusclemap.data.local.ScheduledWorkoutEntity,
+        errors: MutableList<AppBackupError>
+    ) {
+        val linked = listOf(row.activationId, row.slotId, row.periodIndex)
+        val present = linked.count { it != null }
+        if (present != 0 && present != linked.size) {
+            errors += AppBackupError(AppBackupErrorCode.InvalidValue, "scheduled_workouts.occurrence")
+        }
+        val materialized = present == linked.size
+        if (materialized) {
+            if (row.periodIndex != null && row.periodIndex < 0) {
+                errors += AppBackupError(AppBackupErrorCode.InvalidValue, "scheduled_workouts.periodIndex")
+            }
+            val nominalDate = row.nominalDate
+            if (nominalDate == null) {
+                errors += AppBackupError(AppBackupErrorCode.MissingField, "scheduled_workouts.nominalDate")
+            } else {
+                requireIsoDate(nominalDate, "scheduled_workouts.nominalDate", errors)
+            }
+        } else if (row.nominalDate != null) {
+            errors += AppBackupError(AppBackupErrorCode.InvalidValue, "scheduled_workouts.nominalDate")
+        }
+        row.entitlementSuspendedOn?.let { date ->
+            requireIsoDate(date, "scheduled_workouts.entitlementSuspendedOn", errors)
+        }
+    }
+
+    private fun validateScheduleDefinitions(
+        tables: AppBackupTables,
+        templateIds: Set<Long>,
+        errors: MutableList<AppBackupError>
+    ) {
+        requireUnique(tables.workoutSchedules.map { it.id }, "workout_schedules.id", errors)
+        requireUnique(tables.workoutScheduleSlots.map { it.id }, "workout_schedule_slots.id", errors)
+        requireUnique(tables.workoutScheduleRevisions.map { it.id }, "workout_schedule_revisions.id", errors)
+        requireUnique(
+            tables.workoutScheduleRevisions.map { it.scheduleId to it.effectiveFrom },
+            "workout_schedule_revisions.effectiveFrom",
+            errors
+        )
+        requireUnique(tables.workoutSchedulePlacements.map { it.id }, "workout_schedule_placements.id", errors)
+        requireUnique(
+            tables.workoutSchedulePlacements.map { it.revisionId to it.slotId },
+            "workout_schedule_placements.slot",
+            errors
+        )
+        requireUnique(
+            tables.workoutSchedulePlacements.map { Triple(it.revisionId, it.dayIndex, it.position) },
+            "workout_schedule_placements.position",
+            errors
+        )
+        requireUnique(tables.workoutScheduleActivations.map { it.id }, "workout_schedule_activations.id", errors)
+        requireUnique(
+            tables.workoutScheduleActivations.mapNotNull { it.openScheduleId },
+            "workout_schedule_activations.openScheduleId",
+            errors
+        )
+        requireUnique(
+            tables.schedulingEntitlementLedger.map { it.id },
+            "scheduling_entitlement_ledger.id",
+            errors
+        )
+        if (tables.schedulingEntitlementLedger.size > 1) {
+            errors += AppBackupError(AppBackupErrorCode.InvalidValue, "scheduling_entitlement_ledger")
+        }
+        tables.workoutSchedules.forEach { row ->
+            if (row.name.isBlank() || row.createdAt < 0L || row.updatedAt < 0L) {
+                errors += AppBackupError(AppBackupErrorCode.InvalidValue, "workout_schedules")
+            }
+            if (row.deletedAt != null && row.deletedAt < 0L) {
+                errors += AppBackupError(AppBackupErrorCode.InvalidValue, "workout_schedules.deletedAt")
+            }
+        }
+        val scheduleIds = tables.workoutSchedules.map { it.id }.toSet()
+        tables.workoutScheduleSlots.forEach { row ->
+            if (row.createdAt < 0L) {
+                errors += AppBackupError(AppBackupErrorCode.InvalidValue, "workout_schedule_slots.createdAt")
+            }
+            if (row.scheduleId !in scheduleIds) {
+                errors += AppBackupError(AppBackupErrorCode.MissingRelation, "workout_schedule_slots.scheduleId")
+            }
+        }
+        val slotsById = tables.workoutScheduleSlots.associateBy { it.id }
+        tables.workoutScheduleRevisions.forEach { row ->
+            validateCycle(row.cycleMode, row.cycleLengthDays, "workout_schedule_revisions", errors)
+            requireIsoDate(row.effectiveFrom, "workout_schedule_revisions.effectiveFrom", errors)
+            if (row.scheduleId !in scheduleIds) {
+                errors += AppBackupError(AppBackupErrorCode.MissingRelation, "workout_schedule_revisions.scheduleId")
+            }
+        }
+        val revisionsById = tables.workoutScheduleRevisions.associateBy { it.id }
+        tables.workoutSchedulePlacements.forEach { row ->
+            validatePlacement(row, revisionsById, slotsById, templateIds, errors)
+        }
+        val activationsById = tables.workoutScheduleActivations.associateBy { it.id }
+        tables.workoutScheduleActivations.forEach { row ->
+            validateActivation(row, scheduleIds, errors)
+        }
+        tables.schedulingEntitlementLedger.forEach { row ->
+            validateLedger(row, errors)
+        }
+        tables.scheduledWorkouts.forEach { row ->
+            val activationId = row.activationId ?: return@forEach
+            val activation = activationsById[activationId]
+            if (activation == null) {
+                errors += AppBackupError(AppBackupErrorCode.MissingRelation, "scheduled_workouts.activationId")
+                return@forEach
+            }
+            val slot = row.slotId?.let { slotsById[it] }
+            if (slot == null) {
+                errors += AppBackupError(AppBackupErrorCode.MissingRelation, "scheduled_workouts.slotId")
+            } else if (slot.scheduleId != activation.scheduleId) {
+                errors += AppBackupError(AppBackupErrorCode.InvalidValue, "scheduled_workouts.slotId")
+            }
+        }
+    }
+
+    private fun validatePlacement(
+        row: WorkoutSchedulePlacementEntity,
+        revisionsById: Map<Long, WorkoutScheduleRevisionEntity>,
+        slotsById: Map<Long, app.mymusclemap.data.local.WorkoutScheduleSlotEntity>,
+        templateIds: Set<Long>,
+        errors: MutableList<AppBackupError>
+    ) {
+        if (row.templateName.isBlank() || row.position < 0 || row.dayIndex < 0) {
+            errors += AppBackupError(AppBackupErrorCode.InvalidValue, "workout_schedule_placements")
+        }
+        val templateId = row.templateId
+        if (templateId != null && templateId !in templateIds) {
+            errors += AppBackupError(AppBackupErrorCode.MissingRelation, "workout_schedule_placements.templateId")
+        }
+        val revision = revisionsById[row.revisionId]
+        if (revision == null) {
+            errors += AppBackupError(AppBackupErrorCode.MissingRelation, "workout_schedule_placements.revisionId")
+        } else if (row.dayIndex !in 0 until revision.cycleLengthDays) {
+            errors += AppBackupError(AppBackupErrorCode.InvalidValue, "workout_schedule_placements.dayIndex")
+        }
+        val slot = slotsById[row.slotId]
+        if (slot == null) {
+            errors += AppBackupError(AppBackupErrorCode.MissingRelation, "workout_schedule_placements.slotId")
+        } else if (revision != null && slot.scheduleId != revision.scheduleId) {
+            errors += AppBackupError(AppBackupErrorCode.InvalidValue, "workout_schedule_placements.slotId")
+        }
+    }
+
+    private fun validateActivation(
+        row: WorkoutScheduleActivationEntity,
+        scheduleIds: Set<Long>,
+        errors: MutableList<AppBackupError>
+    ) {
+        validateCycle(row.cycleMode, row.cycleLengthDays, "workout_schedule_activations", errors)
+        requireIsoDate(row.startsOn, "workout_schedule_activations.startsOn", errors)
+        if (row.createdAt < 0L) {
+            errors += AppBackupError(AppBackupErrorCode.InvalidValue, "workout_schedule_activations.createdAt")
+        }
+        if (row.scheduleId !in scheduleIds) {
+            errors += AppBackupError(AppBackupErrorCode.MissingRelation, "workout_schedule_activations.scheduleId")
+        }
+        val startsOn = runCatching { LocalDate.parse(row.startsOn) }.getOrNull()
+        row.plannedEndsOn?.let { date ->
+            requireIsoDate(date, "workout_schedule_activations.plannedEndsOn", errors)
+            val parsed = runCatching { LocalDate.parse(date) }.getOrNull()
+            if (startsOn != null && parsed != null && parsed < startsOn) {
+                errors += AppBackupError(AppBackupErrorCode.InvalidValue, "workout_schedule_activations.plannedEndsOn")
+            }
+        }
+        val open = row.stoppedOn == null
+        if (open) {
+            if (row.stopReason != null || row.openScheduleId != row.scheduleId) {
+                errors += AppBackupError(AppBackupErrorCode.InvalidValue, "workout_schedule_activations.openScheduleId")
+            }
+        } else {
+            if (row.openScheduleId != null) {
+                errors += AppBackupError(AppBackupErrorCode.InvalidValue, "workout_schedule_activations.openScheduleId")
+            }
+            val reason = row.stopReason
+            if (reason == null) {
+                errors += AppBackupError(AppBackupErrorCode.MissingField, "workout_schedule_activations.stopReason")
+            } else {
+                requireEnum(reason, ScheduleStopReason.entries, "workout_schedule_activations.stopReason", errors)
+            }
+            val stoppedOn = row.stoppedOn
+            if (stoppedOn != null) {
+                requireIsoDate(stoppedOn, "workout_schedule_activations.stoppedOn", errors)
+                val parsed = runCatching { LocalDate.parse(stoppedOn) }.getOrNull()
+                if (startsOn != null && parsed != null && parsed < startsOn) {
+                    errors += AppBackupError(AppBackupErrorCode.InvalidValue, "workout_schedule_activations.stoppedOn")
+                }
+            }
+        }
+    }
+
+    private fun validateLedger(
+        row: SchedulingEntitlementLedgerEntity,
+        errors: MutableList<AppBackupError>
+    ) {
+        if (row.id != SchedulingEntitlementLedgerEntity.SINGLETON_ID) {
+            errors += AppBackupError(AppBackupErrorCode.InvalidValue, "scheduling_entitlement_ledger.id")
+        }
+        if (row.horizonUntilEpochMillis != null && row.horizonUntilEpochMillis < 0L) {
+            errors += AppBackupError(AppBackupErrorCode.InvalidValue, "scheduling_entitlement_ledger.horizonUntilEpochMillis")
+        }
+        if (row.lastReconciledAtEpochMillis != null && row.lastReconciledAtEpochMillis < 0L) {
+            errors += AppBackupError(
+                AppBackupErrorCode.InvalidValue,
+                "scheduling_entitlement_ledger.lastReconciledAtEpochMillis"
+            )
+        }
+    }
+
+    private fun validateCycle(
+        mode: String,
+        lengthDays: Int,
+        field: String,
+        errors: MutableList<AppBackupError>
+    ) {
+        val parsed = ScheduleCycleMode.entries.firstOrNull { it.name == mode }
+        if (parsed == null || !parsed.acceptsLength(lengthDays)) {
+            errors += AppBackupError(AppBackupErrorCode.InvalidValue, "$field.cycle")
+        }
     }
 
     private fun validateProgressEvent(row: ProgressEventEntity, errors: MutableList<AppBackupError>) {

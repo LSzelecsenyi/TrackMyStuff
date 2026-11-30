@@ -32,6 +32,36 @@ enum class BodyWeightSource {
     UNKNOWN
 }
 
+/**
+ * Geometry copied onto a schedule revision and onto each activation period.
+ * Weekly and A/B lengths are fixed. A custom cycle stores its own length.
+ */
+enum class ScheduleCycleMode {
+    WEEKLY,
+    AB,
+    CUSTOM;
+
+    fun acceptsLength(days: Int): Boolean {
+        return when (this) {
+            WEEKLY -> days == WEEKLY_LENGTH_DAYS
+            AB -> days == AB_LENGTH_DAYS
+            CUSTOM -> days >= 1
+        }
+    }
+
+    companion object {
+        const val WEEKLY_LENGTH_DAYS = 7
+        const val AB_LENGTH_DAYS = 14
+    }
+}
+
+/** Why an activation period stopped. Null while the period is still open. */
+enum class ScheduleStopReason {
+    USER,
+    ENTITLEMENT,
+    SUPERSEDED
+}
+
 enum class TemplateFieldError {
     NameBlank,
     NameTooLong,

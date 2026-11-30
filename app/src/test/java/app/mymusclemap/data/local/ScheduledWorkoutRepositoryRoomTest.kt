@@ -203,6 +203,34 @@ class ScheduledWorkoutRepositoryRoomTest {
     }
 
     @Test
+    fun manualScheduleStaysFreeOfRecurrenceFieldsAndCompletesOnTheSameLink() = runTest {
+        val templateId = savePush("Push A")
+        val scheduleId = (scheduled.schedule(templateId, today) as ScheduleWorkoutResult.Scheduled).id
+        val stored = database.scheduledWorkoutDao().getEntity(scheduleId)!!
+        assertNull(stored.activationId)
+        assertNull(stored.slotId)
+        assertNull(stored.periodIndex)
+        assertNull(stored.nominalDate)
+        assertNull(stored.entitlementSuspendedOn)
+        assertEquals(today.toString(), stored.originalScheduledDate)
+        val started = sessions.start(templateId, scheduleId) as StartWorkoutResult.Started
+        assertEquals(FinishWorkoutResult.Finished, sessions.finish(started.sessionId, skipRemaining = true))
+        val session = sessions.getAggregate(started.sessionId)!!.session
+        assertEquals(SessionStatus.COMPLETED, session.status)
+        assertEquals(scheduleId, session.scheduledWorkoutId)
+        val after = database.scheduledWorkoutDao().getEntity(scheduleId)!!
+        assertEquals(scheduleId, after.id)
+        assertEquals(today.toString(), after.scheduledDate)
+        assertEquals(today.toString(), after.originalScheduledDate)
+        assertNull(after.cancelledAt)
+        assertNull(after.activationId)
+        assertNull(after.slotId)
+        assertNull(after.periodIndex)
+        assertNull(after.nominalDate)
+        assertNull(after.entitlementSuspendedOn)
+    }
+
+    @Test
     fun givenScheduleWhenStartedThenSessionReceivesScheduledWorkoutId() = runTest {
         val templateId = savePush("Push A")
         val scheduleId = (scheduled.schedule(templateId, today) as ScheduleWorkoutResult.Scheduled).id

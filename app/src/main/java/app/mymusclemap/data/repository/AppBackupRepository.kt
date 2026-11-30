@@ -75,14 +75,15 @@ class AppBackupRepository(
         }
         val snapshot = AppBackupSnapshot(
             formatVersion = AppBackupFormat.FORMAT_VERSION,
-            schemaVersion = AppBackupFormat.ARCHIVE_WORK_SCHEMA_VERSION,
+            schemaVersion = AppBackupFormat.ARCHIVE_SCHEDULE_SCHEMA_VERSION,
             exportedAt = instantSource(),
             source = source,
             tables = loaded.copy(
                 progressPhotos = kept,
                 replacesProgressPhotos = true,
                 replacesAchievements = true,
-                replacesTargetWeightGoals = true
+                replacesTargetWeightGoals = true,
+                replacesScheduleDefinitions = true
             ),
             settings = backupSettings()
         )

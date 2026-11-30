@@ -825,6 +825,200 @@ val MIGRATION_18_19 = object : Migration(18, 19) {
     }
 }
 
+val MIGRATION_23_24 = object : Migration(23, 24) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `workout_schedules` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `name` TEXT NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                `deletedAt` INTEGER
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `workout_schedule_slots` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `scheduleId` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                FOREIGN KEY(`scheduleId`) REFERENCES `workout_schedules`(`id`) ON UPDATE CASCADE ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_workout_schedule_slots_scheduleId` ON `workout_schedule_slots` (`scheduleId`)"
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `workout_schedule_revisions` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `scheduleId` INTEGER NOT NULL,
+                `effectiveFrom` TEXT NOT NULL,
+                `cycleMode` TEXT NOT NULL,
+                `cycleLengthDays` INTEGER NOT NULL,
+                FOREIGN KEY(`scheduleId`) REFERENCES `workout_schedules`(`id`) ON UPDATE CASCADE ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS `index_workout_schedule_revisions_scheduleId_effectiveFrom`
+            ON `workout_schedule_revisions` (`scheduleId`, `effectiveFrom`)
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `workout_schedule_placements` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `revisionId` INTEGER NOT NULL,
+                `slotId` INTEGER NOT NULL,
+                `dayIndex` INTEGER NOT NULL,
+                `position` INTEGER NOT NULL,
+                `templateId` INTEGER,
+                `templateName` TEXT NOT NULL,
+                FOREIGN KEY(`revisionId`) REFERENCES `workout_schedule_revisions`(`id`) ON UPDATE CASCADE ON DELETE CASCADE,
+                FOREIGN KEY(`slotId`) REFERENCES `workout_schedule_slots`(`id`) ON UPDATE CASCADE ON DELETE RESTRICT,
+                FOREIGN KEY(`templateId`) REFERENCES `workout_templates`(`id`) ON UPDATE CASCADE ON DELETE SET NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS `index_workout_schedule_placements_revisionId_slotId`
+            ON `workout_schedule_placements` (`revisionId`, `slotId`)
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS `index_workout_schedule_placements_revisionId_dayIndex_position`
+            ON `workout_schedule_placements` (`revisionId`, `dayIndex`, `position`)
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_workout_schedule_placements_slotId` ON `workout_schedule_placements` (`slotId`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_workout_schedule_placements_templateId` ON `workout_schedule_placements` (`templateId`)"
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `workout_schedule_activations` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `scheduleId` INTEGER NOT NULL,
+                `startsOn` TEXT NOT NULL,
+                `plannedEndsOn` TEXT,
+                `stoppedOn` TEXT,
+                `stopReason` TEXT,
+                `cycleMode` TEXT NOT NULL,
+                `cycleLengthDays` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `openScheduleId` INTEGER,
+                FOREIGN KEY(`scheduleId`) REFERENCES `workout_schedules`(`id`) ON UPDATE CASCADE ON DELETE RESTRICT,
+                FOREIGN KEY(`openScheduleId`) REFERENCES `workout_schedules`(`id`) ON UPDATE CASCADE ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE INDEX IF NOT EXISTS `index_workout_schedule_activations_scheduleId_startsOn`
+            ON `workout_schedule_activations` (`scheduleId`, `startsOn`)
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_workout_schedule_activations_stoppedOn` ON `workout_schedule_activations` (`stoppedOn`)"
+        )
+        db.execSQL(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS `index_workout_schedule_activations_openScheduleId`
+            ON `workout_schedule_activations` (`openScheduleId`)
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `scheduling_entitlement_ledger` (
+                `id` INTEGER NOT NULL,
+                `openEnded` INTEGER NOT NULL,
+                `horizonUntilEpochMillis` INTEGER,
+                `lastReconciledAtEpochMillis` INTEGER,
+                PRIMARY KEY(`id`)
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `scheduled_workouts_new` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `scheduledDate` TEXT NOT NULL,
+                `originalScheduledDate` TEXT NOT NULL,
+                `templateId` INTEGER,
+                `templateName` TEXT NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `cancelledAt` INTEGER,
+                `activationId` INTEGER,
+                `slotId` INTEGER,
+                `periodIndex` INTEGER,
+                `nominalDate` TEXT,
+                `entitlementSuspendedOn` TEXT,
+                FOREIGN KEY(`templateId`) REFERENCES `workout_templates`(`id`) ON UPDATE CASCADE ON DELETE SET NULL,
+                FOREIGN KEY(`activationId`) REFERENCES `workout_schedule_activations`(`id`) ON UPDATE CASCADE ON DELETE RESTRICT,
+                FOREIGN KEY(`slotId`) REFERENCES `workout_schedule_slots`(`id`) ON UPDATE CASCADE ON DELETE RESTRICT
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            INSERT INTO `scheduled_workouts_new` (
+                `id`, `scheduledDate`, `originalScheduledDate`, `templateId`, `templateName`,
+                `createdAt`, `cancelledAt`, `activationId`, `slotId`, `periodIndex`,
+                `nominalDate`, `entitlementSuspendedOn`
+            )
+            SELECT
+                `id`, `scheduledDate`, `originalScheduledDate`, `templateId`, `templateName`,
+                `createdAt`, `cancelledAt`, NULL, NULL, NULL, NULL, NULL
+            FROM `scheduled_workouts`
+            """.trimIndent()
+        )
+        db.execSQL("DROP TABLE `scheduled_workouts`")
+        db.execSQL("ALTER TABLE `scheduled_workouts_new` RENAME TO `scheduled_workouts`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_scheduled_workouts_scheduledDate` ON `scheduled_workouts` (`scheduledDate`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_scheduled_workouts_templateId` ON `scheduled_workouts` (`templateId`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_scheduled_workouts_cancelledAt` ON `scheduled_workouts` (`cancelledAt`)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_scheduled_workouts_slotId` ON `scheduled_workouts` (`slotId`)"
+        )
+        db.execSQL(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS `index_scheduled_workouts_activationId_slotId_periodIndex`
+            ON `scheduled_workouts` (`activationId`, `slotId`, `periodIndex`)
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            UPDATE sqlite_sequence
+            SET seq = (SELECT IFNULL(MAX(id), 0) FROM `scheduled_workouts`)
+            WHERE name = 'scheduled_workouts'
+            """.trimIndent()
+        )
+        db.execSQL(
+            """
+            INSERT INTO sqlite_sequence(name, seq)
+            SELECT 'scheduled_workouts', IFNULL(MAX(id), 0) FROM `scheduled_workouts`
+            WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'scheduled_workouts')
+              AND EXISTS (SELECT 1 FROM `scheduled_workouts`)
+            """.trimIndent()
+        )
+    }
+}
+
 val MIGRATION_22_23 = object : Migration(22, 23) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `exercises` ADD COLUMN `catalogKey` TEXT")

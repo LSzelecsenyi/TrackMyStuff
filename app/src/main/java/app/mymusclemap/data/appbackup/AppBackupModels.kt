@@ -8,6 +8,12 @@ import app.mymusclemap.data.local.ExerciseMuscleEntity
 import app.mymusclemap.data.local.ProgressEventEntity
 import app.mymusclemap.data.local.ProgressPhotoEntity
 import app.mymusclemap.data.local.ScheduledWorkoutEntity
+import app.mymusclemap.data.local.SchedulingEntitlementLedgerEntity
+import app.mymusclemap.data.local.WorkoutScheduleActivationEntity
+import app.mymusclemap.data.local.WorkoutScheduleEntity
+import app.mymusclemap.data.local.WorkoutSchedulePlacementEntity
+import app.mymusclemap.data.local.WorkoutScheduleRevisionEntity
+import app.mymusclemap.data.local.WorkoutScheduleSlotEntity
 import app.mymusclemap.data.local.TargetWeightGoalEntity
 import app.mymusclemap.data.local.UnlockedAchievementEntity
 import app.mymusclemap.data.local.WeightMeasurementEntity
@@ -60,6 +66,13 @@ object AppBackupFormat {
      * Older files omit the keys. Missing timed work stays off, so existing plans stay repetition sets.
      */
     const val ARCHIVE_WORK_SCHEMA_VERSION = 16
+    /**
+     * Schedule definitions, activation history, the entitlement ledger, and the
+     * occurrence columns on scheduled workouts. Older archives omit them. Restoring
+     * an older archive clears those tables so a legacy file cannot leave a recurring
+     * schedule behind.
+     */
+    const val ARCHIVE_SCHEDULE_SCHEMA_VERSION = 17
     const val CONTAINER_VERSION = 1
     const val MIN_SUPPORTED_SCHEMA_VERSION = 6
     const val MAX_UTF8_BYTES = 16 * 1024 * 1024
@@ -81,6 +94,12 @@ object AppBackupFormat {
     const val TABLE_WORKOUT_TEMPLATE_EXERCISES = "workout_template_exercises"
     const val TABLE_WORKOUT_TEMPLATE_SETS = "workout_template_sets"
     const val TABLE_SCHEDULED_WORKOUTS = "scheduled_workouts"
+    const val TABLE_WORKOUT_SCHEDULES = "workout_schedules"
+    const val TABLE_WORKOUT_SCHEDULE_SLOTS = "workout_schedule_slots"
+    const val TABLE_WORKOUT_SCHEDULE_REVISIONS = "workout_schedule_revisions"
+    const val TABLE_WORKOUT_SCHEDULE_PLACEMENTS = "workout_schedule_placements"
+    const val TABLE_WORKOUT_SCHEDULE_ACTIVATIONS = "workout_schedule_activations"
+    const val TABLE_SCHEDULING_ENTITLEMENT_LEDGER = "scheduling_entitlement_ledger"
     const val TABLE_WORKOUT_SESSIONS = "workout_sessions"
     const val TABLE_WORKOUT_SESSION_EXERCISES = "workout_session_exercises"
     const val TABLE_WORKOUT_SESSION_EXERCISE_MUSCLES = "workout_session_exercise_muscles"
@@ -135,7 +154,14 @@ data class AppBackupTables(
     val replacesAchievements: Boolean = false,
     val targetWeightGoals: List<TargetWeightGoalEntity> = emptyList(),
     val replacesTargetWeightGoals: Boolean = false,
-    val freeAccess: FreeAccessState? = null
+    val freeAccess: FreeAccessState? = null,
+    val workoutSchedules: List<WorkoutScheduleEntity> = emptyList(),
+    val workoutScheduleSlots: List<WorkoutScheduleSlotEntity> = emptyList(),
+    val workoutScheduleRevisions: List<WorkoutScheduleRevisionEntity> = emptyList(),
+    val workoutSchedulePlacements: List<WorkoutSchedulePlacementEntity> = emptyList(),
+    val workoutScheduleActivations: List<WorkoutScheduleActivationEntity> = emptyList(),
+    val schedulingEntitlementLedger: List<SchedulingEntitlementLedgerEntity> = emptyList(),
+    val replacesScheduleDefinitions: Boolean = false
 )
 
 data class AppBackupSnapshot(

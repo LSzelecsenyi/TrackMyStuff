@@ -35,6 +35,24 @@ abstract class AppBackupDao {
     @Query("SELECT * FROM scheduled_workouts ORDER BY id ASC")
     abstract suspend fun getScheduledWorkouts(): List<ScheduledWorkoutEntity>
 
+    @Query("SELECT * FROM workout_schedules ORDER BY id ASC")
+    abstract suspend fun getWorkoutSchedules(): List<WorkoutScheduleEntity>
+
+    @Query("SELECT * FROM workout_schedule_slots ORDER BY id ASC")
+    abstract suspend fun getWorkoutScheduleSlots(): List<WorkoutScheduleSlotEntity>
+
+    @Query("SELECT * FROM workout_schedule_revisions ORDER BY id ASC")
+    abstract suspend fun getWorkoutScheduleRevisions(): List<WorkoutScheduleRevisionEntity>
+
+    @Query("SELECT * FROM workout_schedule_placements ORDER BY id ASC")
+    abstract suspend fun getWorkoutSchedulePlacements(): List<WorkoutSchedulePlacementEntity>
+
+    @Query("SELECT * FROM workout_schedule_activations ORDER BY id ASC")
+    abstract suspend fun getWorkoutScheduleActivations(): List<WorkoutScheduleActivationEntity>
+
+    @Query("SELECT * FROM scheduling_entitlement_ledger ORDER BY id ASC")
+    abstract suspend fun getSchedulingEntitlementLedger(): List<SchedulingEntitlementLedgerEntity>
+
     @Query("SELECT * FROM workout_sessions ORDER BY id ASC")
     abstract suspend fun getWorkoutSessions(): List<WorkoutSessionEntity>
 
@@ -61,6 +79,24 @@ abstract class AppBackupDao {
 
     @Query("DELETE FROM scheduled_workouts")
     abstract suspend fun deleteScheduledWorkouts()
+
+    @Query("DELETE FROM workout_schedule_placements")
+    abstract suspend fun deleteWorkoutSchedulePlacements()
+
+    @Query("DELETE FROM workout_schedule_revisions")
+    abstract suspend fun deleteWorkoutScheduleRevisions()
+
+    @Query("DELETE FROM workout_schedule_activations")
+    abstract suspend fun deleteWorkoutScheduleActivations()
+
+    @Query("DELETE FROM workout_schedule_slots")
+    abstract suspend fun deleteWorkoutScheduleSlots()
+
+    @Query("DELETE FROM workout_schedules")
+    abstract suspend fun deleteWorkoutSchedules()
+
+    @Query("DELETE FROM scheduling_entitlement_ledger")
+    abstract suspend fun deleteSchedulingEntitlementLedger()
 
     @Query("DELETE FROM workout_template_sets")
     abstract suspend fun deleteWorkoutTemplateSets()
@@ -112,6 +148,24 @@ abstract class AppBackupDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertScheduledWorkouts(rows: List<ScheduledWorkoutEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertWorkoutSchedules(rows: List<WorkoutScheduleEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertWorkoutScheduleSlots(rows: List<WorkoutScheduleSlotEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertWorkoutScheduleRevisions(rows: List<WorkoutScheduleRevisionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertWorkoutSchedulePlacements(rows: List<WorkoutSchedulePlacementEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertWorkoutScheduleActivations(rows: List<WorkoutScheduleActivationEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertSchedulingEntitlementLedger(rows: List<SchedulingEntitlementLedgerEntity>)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertWorkoutSessions(rows: List<WorkoutSessionEntity>)
@@ -239,7 +293,13 @@ abstract class AppBackupDao {
             progressEvents = getProgressEvents(),
             achievementState = getAchievementState(),
             targetWeightGoals = getTargetWeightGoals(),
-            freeAccess = readFreeAccess()
+            freeAccess = readFreeAccess(),
+            workoutSchedules = getWorkoutSchedules(),
+            workoutScheduleSlots = getWorkoutScheduleSlots(),
+            workoutScheduleRevisions = getWorkoutScheduleRevisions(),
+            workoutSchedulePlacements = getWorkoutSchedulePlacements(),
+            workoutScheduleActivations = getWorkoutScheduleActivations(),
+            schedulingEntitlementLedger = getSchedulingEntitlementLedger()
         )
     }
 
@@ -268,6 +328,12 @@ abstract class AppBackupDao {
         deleteWorkoutSessionExercises()
         deleteWorkoutSessions()
         deleteScheduledWorkouts()
+        deleteWorkoutSchedulePlacements()
+        deleteWorkoutScheduleRevisions()
+        deleteWorkoutScheduleActivations()
+        deleteWorkoutScheduleSlots()
+        deleteWorkoutSchedules()
+        deleteSchedulingEntitlementLedger()
         deleteWorkoutTemplateSets()
         deleteWorkoutTemplateExercises()
         deleteWorkoutTemplates()
@@ -301,6 +367,26 @@ abstract class AppBackupDao {
         }
         if (tables.workoutTemplateSets.isNotEmpty()) {
             insertWorkoutTemplateSets(tables.workoutTemplateSets)
+        }
+        if (tables.replacesScheduleDefinitions) {
+            if (tables.workoutSchedules.isNotEmpty()) {
+                insertWorkoutSchedules(tables.workoutSchedules)
+            }
+            if (tables.workoutScheduleSlots.isNotEmpty()) {
+                insertWorkoutScheduleSlots(tables.workoutScheduleSlots)
+            }
+            if (tables.workoutScheduleRevisions.isNotEmpty()) {
+                insertWorkoutScheduleRevisions(tables.workoutScheduleRevisions)
+            }
+            if (tables.workoutSchedulePlacements.isNotEmpty()) {
+                insertWorkoutSchedulePlacements(tables.workoutSchedulePlacements)
+            }
+            if (tables.workoutScheduleActivations.isNotEmpty()) {
+                insertWorkoutScheduleActivations(tables.workoutScheduleActivations)
+            }
+            if (tables.schedulingEntitlementLedger.isNotEmpty()) {
+                insertSchedulingEntitlementLedger(tables.schedulingEntitlementLedger)
+            }
         }
         if (tables.scheduledWorkouts.isNotEmpty()) {
             insertScheduledWorkouts(tables.scheduledWorkouts)

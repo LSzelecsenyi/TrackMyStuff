@@ -16,6 +16,12 @@ import androidx.room.RoomDatabase
         WorkoutTemplateExerciseEntity::class,
         WorkoutTemplateSetEntity::class,
         ScheduledWorkoutEntity::class,
+        WorkoutScheduleEntity::class,
+        WorkoutScheduleSlotEntity::class,
+        WorkoutScheduleRevisionEntity::class,
+        WorkoutSchedulePlacementEntity::class,
+        WorkoutScheduleActivationEntity::class,
+        SchedulingEntitlementLedgerEntity::class,
         WorkoutSessionEntity::class,
         WorkoutSessionExerciseEntity::class,
         WorkoutSessionExerciseMuscleEntity::class,
@@ -32,7 +38,7 @@ import androidx.room.RoomDatabase
         FreeAccessReleasedExerciseEntity::class,
         FreeAccessKnownExerciseEntity::class
     ],
-    version = 23,
+    version = 24,
     exportSchema = true
 )
 abstract class WeightDatabase : RoomDatabase() {
@@ -96,7 +102,8 @@ abstract class WeightDatabase : RoomDatabase() {
                     MIGRATION_19_20,
                     MIGRATION_20_21,
                     MIGRATION_21_22,
-                    MIGRATION_22_23
+                    MIGRATION_22_23,
+                    MIGRATION_23_24
                 )
                 .build()
         }
