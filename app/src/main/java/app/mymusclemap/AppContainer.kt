@@ -65,6 +65,7 @@ import app.mymusclemap.data.repository.OnboardingRepository
 import app.mymusclemap.data.repository.ProgressPhotoRepository
 import java.io.File
 import app.mymusclemap.data.repository.ScheduledWorkoutRepository
+import app.mymusclemap.data.repository.SchedulingRepository
 import app.mymusclemap.data.repository.TargetWeightGoalRepository
 import app.mymusclemap.data.repository.WeightRepository
 import app.mymusclemap.data.repository.WorkoutSessionRepository
@@ -171,6 +172,7 @@ class AppContainer(
         sessionDao = database.workoutSessionDao(),
         clock = clock
     )
+    val schedulingRepository = SchedulingRepository(database.schedulingDao())
     val targetWeightGoalRepository = TargetWeightGoalRepository(
         dao = database.targetWeightGoalDao(),
         clock = clock,
