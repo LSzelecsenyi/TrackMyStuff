@@ -47,6 +47,7 @@ abstract class WeightDatabase : RoomDatabase() {
     abstract fun exerciseDao(): ExerciseDao
     abstract fun workoutTemplateDao(): WorkoutTemplateDao
     abstract fun scheduledWorkoutDao(): ScheduledWorkoutDao
+    abstract fun schedulingDao(): SchedulingDao
     abstract fun workoutSessionDao(): WorkoutSessionDao
     abstract fun appBackupDao(): AppBackupDao
     abstract fun progressPhotoDao(): ProgressPhotoDao
