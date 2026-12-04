@@ -273,9 +273,12 @@ class FounderInvitationHandoffTest {
             joinFounder = { FounderJoinResult.Rejected }
         )
         settings.enroll()
-        assertEquals(FounderJoinNotice.Rejected, settings.uiState.value.joinNotice)
+        val rejected = settings.uiState.first {
+            it.joinNotice == FounderJoinNotice.Rejected && !it.joining
+        }
+        assertEquals(FounderJoinNotice.Rejected, rejected.joinNotice)
         assertEquals(FounderProgramStatus.NotEnrolled, founder.currentState().status)
-        assertFalse(settings.uiState.value.joining)
+        assertFalse(rejected.joining)
         assertTrue(
             founderSettingsOffersJoin(
                 FounderProgramAvailability.Open,
