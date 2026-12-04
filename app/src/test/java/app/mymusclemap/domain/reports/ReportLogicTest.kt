@@ -596,7 +596,8 @@ class ReportLogicTest {
         assertNull(previous.workoutCountPercent)
         assertEquals(50.0, previous.volumeDeltaKg, 0.0)
         assertNull(previous.volumePercent)
-        assertEquals(100, previous.adherencePointDelta)
+        assertEquals(100, summary.adherence.percent)
+        assertNull(previous.adherencePointDelta)
     }
 
     @Test

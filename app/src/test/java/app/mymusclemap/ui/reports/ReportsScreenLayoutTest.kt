@@ -17,6 +17,7 @@ import app.mymusclemap.domain.exercise.MeasurementType
 import app.mymusclemap.domain.exercise.MuscleGroup
 import app.mymusclemap.domain.model.SeriesPoint
 import app.mymusclemap.domain.reports.AvailableReport
+import app.mymusclemap.domain.schedule.SchedulingAdherenceSummary
 import app.mymusclemap.domain.reports.ReportActivity
 import app.mymusclemap.domain.reports.ReportAdherence
 import app.mymusclemap.domain.reports.ReportBodyWeight
@@ -113,9 +114,10 @@ class ReportsScreenLayoutTest {
         composeRule.onNodeWithText(testString(R.string.reports_partial_notice)).assertIsDisplayed()
         composeRule.onNodeWithTag(REPORT_ACTIVITY).assertIsDisplayed()
         composeRule.onNodeWithText("1h").assertIsDisplayed()
-        composeRule.onNodeWithTag(REPORT_ADHERENCE).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(REPORT_SCHEDULING).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.statistics_adherence_percent, 50)).assertIsDisplayed()
-        composeRule.onNodeWithText(testString(R.string.statistics_adherence_summary, 1, 2)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.statistics_scheduling_scheduled)).assertIsDisplayed()
+        composeRule.onNodeWithTag(REPORT_ADHERENCE).assertDoesNotExist()
         composeRule.onNodeWithTag(REPORT_VOLUME).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("500.0 kg").assertIsDisplayed()
         composeRule.onNodeWithTag(REPORT_COMPARISON).performScrollTo().assertIsDisplayed()
@@ -163,7 +165,7 @@ class ReportsScreenLayoutTest {
         )
         composeRule.onNodeWithTag(REPORT_PARTIAL).assertDoesNotExist()
         composeRule.onNodeWithTag(REPORT_BODY_WEIGHT).assertDoesNotExist()
-        composeRule.onNodeWithText(testString(R.string.reports_adherence_empty)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.statistics_scheduling_empty)).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.reports_volume_unavailable)).assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.reports_highlights_empty)).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.reports_muscles_empty)).performScrollTo().assertIsDisplayed()
@@ -237,6 +239,12 @@ class ReportsScreenLayoutTest {
                 durationMillis = 3_600_000L
             ),
             adherence = ReportAdherence(plannedCount = 2, completedCount = 1),
+            scheduling = SchedulingAdherenceSummary(
+                scheduledCount = 2,
+                completedCount = 1,
+                missedCount = 1,
+                hasOccurrences = true
+            ),
             volume = ReportVolume(
                 totalKg = 500.0,
                 completedSetCount = 2,

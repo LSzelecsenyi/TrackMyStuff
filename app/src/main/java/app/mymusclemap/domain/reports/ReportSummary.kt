@@ -4,6 +4,8 @@ import app.mymusclemap.domain.exercise.MeasurementType
 import app.mymusclemap.domain.exercise.MuscleGroup
 import app.mymusclemap.domain.model.SeriesPoint
 import app.mymusclemap.domain.model.WeightMeasurement
+import app.mymusclemap.domain.schedule.ProjectedOccurrence
+import app.mymusclemap.domain.schedule.SchedulingAdherenceSummary
 import app.mymusclemap.domain.statistics.VolumeTrendResolution
 import app.mymusclemap.domain.workout.ScheduledWorkout
 import app.mymusclemap.domain.workout.WorkoutSessionAggregate
@@ -13,7 +15,8 @@ import kotlin.math.round
 data class ReportInputs(
     val sessions: List<WorkoutSessionAggregate> = emptyList(),
     val scheduled: List<ScheduledWorkout> = emptyList(),
-    val bodyWeights: List<WeightMeasurement> = emptyList()
+    val bodyWeights: List<WeightMeasurement> = emptyList(),
+    val projected: List<ProjectedOccurrence> = emptyList()
 )
 
 data class ReportSummary(
@@ -27,7 +30,9 @@ data class ReportSummary(
     val muscles: List<ReportMuscleCount>,
     val exerciseHighlights: List<ReportExerciseHighlight>,
     val bodyWeight: ReportBodyWeight?,
-    val previous: ReportPeriodComparison?
+    val previous: ReportPeriodComparison?,
+    /** Same calculator Statistics uses. Closed report periods contain no current day. */
+    val scheduling: SchedulingAdherenceSummary = SchedulingAdherenceSummary()
 ) {
     fun topMuscles(): List<ReportMuscleCount> = muscles.take(TOP_MUSCLES)
 
@@ -112,6 +117,10 @@ data class ReportPeriodComparison(
     val workoutCountPercent: Double?,
     val volumeDeltaKg: Double,
     val volumePercent: Double?,
-    /** Current adherence percent minus the previous percent. Null unless both periods had due workouts. */
+    /**
+     * Scheduling-adherence percentage points: current percent minus the previous percent.
+     * Null when either period has no denominator. This is not a relative percent, and an
+     * unavailable period is not treated as 0%.
+     */
     val adherencePointDelta: Int?
 )

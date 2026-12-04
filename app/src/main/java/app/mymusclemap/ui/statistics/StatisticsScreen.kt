@@ -114,12 +114,12 @@ fun StatisticsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     CompactEditorDivider()
-                    AdherenceSection(state.dashboard.adherence)
+                    SchedulingAdherenceSection(state.scheduling)
                     ReportsEntry(onOpenReports)
                 } else if (!state.loading) {
                     ActivitySection(state.dashboard.activity)
                     CompactEditorDivider()
-                    AdherenceSection(state.dashboard.adherence)
+                    SchedulingAdherenceSection(state.scheduling)
                     CompactEditorDivider()
                     VolumeSection(state.dashboard.volume, state.dashboard.range)
                     CompactEditorDivider()
@@ -189,41 +189,6 @@ private fun ActivitySection(activity: TrainingActivity) {
                 StatRow(
                     label = stringResource(R.string.statistics_activity_duration),
                     value = ElapsedTime.formatMillis(duration)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdherenceSection(adherence: PlanAdherence) {
-    CompactEditorSection(
-        title = stringResource(R.string.statistics_adherence_title).uppercase(AppLocale.UI),
-        modifier = Modifier.testTag(STATISTICS_ADHERENCE)
-    ) {
-        val percent = adherence.percent
-        if (percent == null) {
-            Text(
-                text = stringResource(R.string.statistics_adherence_empty),
-                style = AppTypeTokens.statSecondary,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            StatisticsCard {
-                Text(
-                    text = stringResource(R.string.statistics_adherence_percent, percent),
-                    style = AppTypeTokens.statHero,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(Modifier.height(AppDimens.headerStackGap))
-                Text(
-                    text = stringResource(
-                        R.string.statistics_adherence_summary,
-                        adherence.completedCount,
-                        adherence.plannedCount
-                    ),
-                    style = AppTypeTokens.statSecondary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

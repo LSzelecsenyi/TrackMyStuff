@@ -5,6 +5,8 @@ import app.mymusclemap.domain.exercise.MuscleGroup
 import app.mymusclemap.domain.exercise.WeightInterpretation
 import app.mymusclemap.domain.model.SeriesPoint
 import app.mymusclemap.domain.model.WeightMeasurement
+import app.mymusclemap.domain.schedule.SchedulingAdherenceCalculator
+import app.mymusclemap.domain.schedule.SchedulingAdherenceSummary
 import app.mymusclemap.domain.statistics.VolumeTrendResolution
 import app.mymusclemap.domain.statistics.WorkoutSetVolume
 import app.mymusclemap.domain.workout.ElapsedTime
@@ -29,11 +31,11 @@ object ReportLogic {
         require(period.isClosed(today)) {
             "Reports summarize closed periods only"
         }
-        val current = metrics(period, inputs)
+        val current = metrics(period, inputs, today)
         val coverage = coverage(period, historyStart)
         val previousPeriod = period.previous()
         val previous = if (historyStart != null && !previousPeriod.endInclusive.isBefore(historyStart)) {
-            compare(previousPeriod, current, metrics(previousPeriod, inputs))
+            compare(previousPeriod, current, metrics(previousPeriod, inputs, today))
         } else {
             null
         }
@@ -47,7 +49,8 @@ object ReportLogic {
             muscles = current.muscles,
             exerciseHighlights = current.exerciseHighlights,
             bodyWeight = current.bodyWeight,
-            previous = previous
+            previous = previous,
+            scheduling = current.scheduling
         )
     }
 
@@ -67,7 +70,7 @@ object ReportLogic {
         return ReportCatalog.coverage(period, historyStart)
     }
 
-    private fun metrics(period: ReportPeriod, inputs: ReportInputs): PeriodMetrics {
+    private fun metrics(period: ReportPeriod, inputs: ReportInputs, today: LocalDate): PeriodMetrics {
         val activitySessions = inputs.sessions
             .filter { it.session.status == SessionStatus.COMPLETED }
             .filter { period.contains(it.session.workoutDate) }
@@ -78,7 +81,13 @@ object ReportLogic {
             volume = volume(activitySessions, period),
             muscles = muscles(activitySessions),
             exerciseHighlights = highlights(activitySessions),
-            bodyWeight = bodyWeight(inputs.bodyWeights, period)
+            bodyWeight = bodyWeight(inputs.bodyWeights, period),
+            scheduling = SchedulingAdherenceCalculator.summarize(
+                occurrences = inputs.projected,
+                rangeStart = period.startInclusive,
+                rangeEndInclusive = period.endInclusive,
+                asOf = today
+            )
         )
     }
 
@@ -383,8 +392,8 @@ object ReportLogic {
         } else {
             null
         }
-        val currentPercent = current.adherence.percent
-        val previousPercent = previous.adherence.percent
+        val currentPercent = current.scheduling.percent
+        val previousPercent = previous.scheduling.percent
         return ReportPeriodComparison(
             period = previousPeriod,
             workoutCountDelta = current.activity.workoutCount - previousWorkouts,
@@ -402,6 +411,7 @@ object ReportLogic {
     private data class PeriodMetrics(
         val activity: ReportActivity,
         val adherence: ReportAdherence,
+        val scheduling: SchedulingAdherenceSummary,
         val volume: ReportVolume,
         val muscles: List<ReportMuscleCount>,
         val exerciseHighlights: List<ReportExerciseHighlight>,

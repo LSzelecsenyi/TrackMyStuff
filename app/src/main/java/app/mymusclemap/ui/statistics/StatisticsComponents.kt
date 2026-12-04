@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,11 +33,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.mymusclemap.R
 import app.mymusclemap.domain.locale.AppLocale
+import app.mymusclemap.domain.schedule.SchedulingAdherenceSummary
 import app.mymusclemap.domain.statistics.ExerciseBest
 import app.mymusclemap.domain.statistics.StatisticsRange
 import app.mymusclemap.domain.workout.DistanceUnit
 import app.mymusclemap.domain.workout.ElapsedTime
 import app.mymusclemap.domain.workout.QuantityParser
+import app.mymusclemap.ui.components.CompactEditorSection
 import app.mymusclemap.ui.components.SegmentedControl
 import app.mymusclemap.ui.pro.ProBadge
 import app.mymusclemap.ui.components.UiFormatters
@@ -50,6 +53,7 @@ internal const val STATISTICS_EMPTY = "statistics-empty"
 internal const val STATISTICS_RANGE = "statistics-range"
 internal const val STATISTICS_ACTIVITY = "statistics-activity"
 internal const val STATISTICS_ADHERENCE = "statistics-adherence"
+internal const val STATISTICS_SCHEDULING = "statistics-scheduling"
 internal const val STATISTICS_VOLUME = "statistics-volume"
 internal const val STATISTICS_MUSCLES = "statistics-muscles"
 internal const val STATISTICS_INSIGHTS = "statistics-insights"
@@ -116,6 +120,101 @@ internal fun StatisticsRangeSelector(
             .fillMaxWidth()
             .testTag(STATISTICS_RANGE)
     )
+}
+
+@Composable
+internal fun SchedulingAdherenceSection(
+    summary: SchedulingAdherenceSummary,
+    testTag: String = STATISTICS_SCHEDULING
+) {
+    CompactEditorSection(
+        title = stringResource(R.string.statistics_scheduling_title).uppercase(AppLocale.UI),
+        modifier = Modifier.testTag(testTag)
+    ) {
+        if (!summary.hasOccurrences) {
+            Text(
+                text = stringResource(R.string.statistics_scheduling_empty),
+                style = AppTypeTokens.statSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            StatisticsCard {
+                val percent = summary.percent
+                if (percent == null) {
+                    Text(
+                        text = stringResource(R.string.statistics_scheduling_scope),
+                        style = AppTypeTokens.statCaption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.statistics_adherence_percent, percent),
+                        style = AppTypeTokens.statHero,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(Modifier.height(AppDimens.headerStackGap))
+                    Text(
+                        text = stringResource(R.string.statistics_scheduling_scope),
+                        style = AppTypeTokens.statCaption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(AppDimens.itemGap))
+                    StatRow(
+                        label = stringResource(R.string.statistics_scheduling_scheduled),
+                        value = summary.scheduledCount.toString()
+                    )
+                    StatRow(
+                        label = stringResource(R.string.statistics_scheduling_completed),
+                        value = summary.completedCount.toString()
+                    )
+                    StatRow(
+                        label = stringResource(R.string.statistics_scheduling_missed),
+                        value = summary.missedCount.toString()
+                    )
+                }
+                if (summary.skippedCount > 0) {
+                    StatRow(
+                        label = stringResource(R.string.statistics_scheduling_skipped),
+                        value = summary.skippedCount.toString()
+                    )
+                }
+                if (summary.inProgressCount > 0) {
+                    StatRow(
+                        label = stringResource(R.string.statistics_scheduling_in_progress),
+                        value = summary.inProgressCount.toString()
+                    )
+                }
+                if (summary.todayCompletedCount > 0 || summary.todayOutstandingCount > 0) {
+                    StatRow(
+                        label = stringResource(R.string.statistics_scheduling_today),
+                        value = stringResource(
+                            R.string.statistics_scheduling_today_summary,
+                            summary.todayCompletedCount,
+                            summary.todayOutstandingCount
+                        )
+                    )
+                }
+                if (summary.futureCount > 0) {
+                    StatRow(
+                        label = stringResource(R.string.statistics_scheduling_future),
+                        value = summary.futureCount.toString()
+                    )
+                }
+                if (summary.recurringScheduledCount > 0 && summary.manualScheduledCount > 0) {
+                    Spacer(Modifier.height(AppDimens.itemGap))
+                    Text(
+                        text = stringResource(
+                            R.string.statistics_scheduling_breakdown,
+                            summary.recurringScheduledCount,
+                            summary.manualScheduledCount
+                        ),
+                        style = AppTypeTokens.statCaption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

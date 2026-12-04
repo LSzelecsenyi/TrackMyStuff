@@ -29,7 +29,6 @@ import app.mymusclemap.R
 import app.mymusclemap.domain.locale.AppLocale
 import app.mymusclemap.domain.model.ChartValueDomain
 import app.mymusclemap.domain.model.SeriesPoint
-import app.mymusclemap.domain.reports.ReportAdherence
 import app.mymusclemap.domain.reports.ReportBodyWeight
 import app.mymusclemap.domain.reports.ReportExerciseHighlight
 import app.mymusclemap.domain.reports.ReportHistoryCoverage
@@ -52,6 +51,7 @@ import app.mymusclemap.ui.exercises.labelRes
 import app.mymusclemap.ui.pro.ProInfoSheet
 import app.mymusclemap.ui.statistics.DestinationRow
 import app.mymusclemap.ui.statistics.StatRow
+import app.mymusclemap.ui.statistics.SchedulingAdherenceSection
 import app.mymusclemap.ui.statistics.StatisticsCard
 import app.mymusclemap.ui.statistics.StatisticsHeader
 import app.mymusclemap.ui.theme.AppDimens
@@ -68,6 +68,7 @@ internal const val REPORT_DETAIL_ROOT = "report-detail-root"
 internal const val REPORT_PARTIAL = "report-partial"
 internal const val REPORT_ACTIVITY = "report-activity"
 internal const val REPORT_ADHERENCE = "report-adherence"
+internal const val REPORT_SCHEDULING = "report-scheduling"
 internal const val REPORT_VOLUME = "report-volume"
 internal const val REPORT_COMPARISON = "report-comparison"
 internal const val REPORT_HIGHLIGHTS = "report-highlights"
@@ -229,7 +230,7 @@ private fun ReportDetailContent(summary: ReportSummary) {
     Spacer(Modifier.height(AppDimens.sectionGap))
     ActivitySection(summary)
     CompactEditorDivider()
-    AdherenceSection(summary.adherence)
+    SchedulingAdherenceSection(summary.scheduling, testTag = REPORT_SCHEDULING)
     CompactEditorDivider()
     VolumeTotalSection(summary)
     summary.previous?.let { comparison ->
@@ -324,41 +325,6 @@ private fun ActivitySection(summary: ReportSummary) {
 }
 
 @Composable
-private fun AdherenceSection(adherence: ReportAdherence) {
-    CompactEditorSection(
-        title = stringResource(R.string.statistics_adherence_title).uppercase(AppLocale.UI),
-        modifier = Modifier.testTag(REPORT_ADHERENCE)
-    ) {
-        val percent = adherence.percent
-        if (percent == null) {
-            Text(
-                text = stringResource(R.string.reports_adherence_empty),
-                style = AppTypeTokens.statSecondary,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            StatisticsCard {
-                Text(
-                    text = stringResource(R.string.statistics_adherence_percent, percent),
-                    style = AppTypeTokens.statHero,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(Modifier.height(AppDimens.headerStackGap))
-                Text(
-                    text = stringResource(
-                        R.string.statistics_adherence_summary,
-                        adherence.completedCount,
-                        adherence.plannedCount
-                    ),
-                    style = AppTypeTokens.statSecondary,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun VolumeTotalSection(summary: ReportSummary) {
     CompactEditorSection(
         title = stringResource(R.string.statistics_volume_title).uppercase(AppLocale.UI),
@@ -409,7 +375,7 @@ private fun ComparisonSection(comparison: ReportPeriodComparison) {
         )
         comparison.adherencePointDelta?.let { points ->
             ComparisonRow(
-                label = stringResource(R.string.statistics_adherence_title),
+                label = stringResource(R.string.statistics_scheduling_title),
                 value = adherenceComparison(points)
             )
         }

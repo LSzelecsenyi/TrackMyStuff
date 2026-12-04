@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.mymusclemap.data.repository.ScheduledWorkoutRepository
+import app.mymusclemap.data.repository.SchedulingRepository
 import app.mymusclemap.data.repository.WeightRepository
 import app.mymusclemap.data.repository.WorkoutSessionRepository
 import app.mymusclemap.domain.DateProvider
@@ -22,6 +23,10 @@ import app.mymusclemap.domain.reports.ReportKind
 import app.mymusclemap.domain.reports.ReportLogic
 import app.mymusclemap.domain.reports.ReportPeriod
 import app.mymusclemap.domain.reports.ReportSummary
+import app.mymusclemap.domain.schedule.ProjectedOccurrence
+import app.mymusclemap.domain.schedule.ScheduleQueryPurpose
+import app.mymusclemap.domain.schedule.SchedulingAccess
+import app.mymusclemap.domain.schedule.SchedulingAdherenceCalculator
 import app.mymusclemap.domain.workout.ScheduledWorkout
 import app.mymusclemap.domain.workout.WorkoutSession
 import app.mymusclemap.domain.workout.WorkoutSessionAggregate
@@ -30,6 +35,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 
 data class ReportsUiState(
@@ -52,20 +59,31 @@ class ReportsViewModel(
     dateProvider: DateProvider,
     private val entitlements: FeatureEntitlements = OpenFeatureEntitlements,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
-    private val onMonthlyReportGenerated: suspend () -> Unit = {}
+    private val onMonthlyReportGenerated: suspend () -> Unit = {},
+    private val schedulingRepository: SchedulingRepository? = null
 ) : ViewModel() {
     private val selectedKind = savedStateHandle.getStateFlow(KIND, ReportKind.Monthly.name)
     private val previewKind = MutableStateFlow<ReportKind?>(null)
     private val lockedFeature = MutableStateFlow<AppFeature?>(null)
+    private val projected = combine(dateProvider.observeToday(), entitlements.changes()) { today, _ -> today }
+        .flatMapLatest { today ->
+            schedulingRepository?.observe(
+                start = SchedulingAdherenceCalculator.EARLIEST,
+                endInclusive = today,
+                purpose = ScheduleQueryPurpose.HISTORICAL_OBLIGATIONS,
+                access = SchedulingAccess.from(entitlements)
+            ) ?: flowOf(emptyList())
+        }
 
     val uiState: StateFlow<ReportsUiState> = combine(
         combine(
             sessionRepository.observeSessions(),
             sessionRepository.observeCompletedAggregates(),
             scheduledWorkoutRepository.observeHistorical(),
-            weightRepository.observeAll()
-        ) { sessions, aggregates, scheduled, weights ->
-            PersistedReports(sessions, aggregates, scheduled, weights)
+            weightRepository.observeAll(),
+            projected
+        ) { sessions, aggregates, scheduled, weights, occurrences ->
+            PersistedReports(sessions, aggregates, scheduled, weights, occurrences)
         },
         dateProvider.observeToday(),
         selectedKind,
@@ -83,7 +101,8 @@ class ReportsViewModel(
         val inputs = ReportInputs(
             sessions = persisted.aggregates,
             scheduled = persisted.scheduled,
-            bodyWeights = persisted.weights
+            bodyWeights = persisted.weights,
+            projected = persisted.projected
         )
         val savedKind = coerced(resolvedKind(kindName))
         val lockedKinds = ReportKind.entries.filter { !canAccess(it) }.toSet()
@@ -212,5 +231,6 @@ private data class PersistedReports(
     val sessions: List<WorkoutSession>,
     val aggregates: List<WorkoutSessionAggregate>,
     val scheduled: List<ScheduledWorkout>,
-    val weights: List<WeightMeasurement>
+    val weights: List<WeightMeasurement>,
+    val projected: List<ProjectedOccurrence>
 )

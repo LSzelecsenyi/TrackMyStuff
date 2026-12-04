@@ -287,7 +287,8 @@ class WeightViewModelFactory(
                     scheduledWorkoutRepository,
                     dateProvider,
                     featureEntitlements,
-                    extras.createSavedStateHandle()
+                    extras.createSavedStateHandle(),
+                    scheduling
                 )
             }
             modelClass.isAssignableFrom(app.mymusclemap.ui.muscleinsights.MuscleInsightsViewModel::class.java) -> {
@@ -334,7 +335,8 @@ class WeightViewModelFactory(
                     extras.createSavedStateHandle(),
                     onMonthlyReportGenerated = {
                         checkNotNull(achievementRepository).recordMonthlyReportGenerated()
-                    }
+                    },
+                    schedulingRepository = scheduling
                 )
             }
             modelClass.isAssignableFrom(FreeAccessSelectionViewModel::class.java) -> {

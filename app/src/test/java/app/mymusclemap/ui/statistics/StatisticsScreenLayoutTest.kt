@@ -34,6 +34,7 @@ import app.mymusclemap.domain.statistics.ExerciseHistoryPoint
 import app.mymusclemap.domain.statistics.ExerciseProgressSummary
 import app.mymusclemap.domain.statistics.MuscleRestSummary
 import app.mymusclemap.domain.statistics.MuscleTrainingCount
+import app.mymusclemap.domain.schedule.SchedulingAdherenceSummary
 import app.mymusclemap.domain.statistics.PlanAdherence
 import app.mymusclemap.domain.statistics.StatisticsRange
 import app.mymusclemap.domain.statistics.TrainingActivity
@@ -71,8 +72,9 @@ class StatisticsScreenLayoutTest {
         composeRule.onNodeWithText(testString(R.string.statistics_empty_body)).assertIsDisplayed()
         composeRule.onNodeWithTag(STATISTICS_ACTIVITY).assertDoesNotExist()
         composeRule.onNodeWithTag(STATISTICS_VOLUME).assertDoesNotExist()
-        composeRule.onNodeWithTag(STATISTICS_ADHERENCE).assertIsDisplayed()
-        composeRule.onNodeWithText(testString(R.string.statistics_adherence_empty)).assertIsDisplayed()
+        composeRule.onNodeWithTag(STATISTICS_SCHEDULING).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.statistics_scheduling_empty)).assertIsDisplayed()
+        composeRule.onNodeWithTag(STATISTICS_ADHERENCE).assertDoesNotExist()
         composeRule.onNodeWithTag(STATISTICS_REPORTS).performScrollTo().assertIsDisplayed()
     }
 
@@ -108,8 +110,9 @@ class StatisticsScreenLayoutTest {
         render(populated())
         composeRule.onNodeWithTag(STATISTICS_ACTIVITY).assertIsDisplayed()
         composeRule.onNodeWithText(testQuantity(R.plurals.statistics_workouts, 2)).assertIsDisplayed()
-        composeRule.onNodeWithTag(STATISTICS_ADHERENCE).assertIsDisplayed()
+        composeRule.onNodeWithTag(STATISTICS_SCHEDULING).assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.statistics_adherence_percent, 83)).assertIsDisplayed()
+        composeRule.onNodeWithTag(STATISTICS_ADHERENCE).assertDoesNotExist()
         composeRule.onNodeWithTag(STATISTICS_VOLUME).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.statistics_volume_scope)).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.starter_exercise_bench_press))
@@ -250,6 +253,12 @@ class StatisticsScreenLayoutTest {
                 exercises = listOf(
                     exercise("Bench press", 80.0, 75.0, historySize = 2)
                 )
+            ),
+            scheduling = SchedulingAdherenceSummary(
+                scheduledCount = 12,
+                completedCount = 10,
+                missedCount = 2,
+                hasOccurrences = true
             ),
             muscleInsights = MuscleInsightsPreview(
                 bars = muscles.take(3).map { MuscleSetBar(it.muscle, it.completedSetCount) },
