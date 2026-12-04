@@ -66,15 +66,20 @@ class ScheduleOccurrenceRepository(
             if (!contains(activation, scheduledDate)) {
                 return@editRecurring OccurrenceEditResult.OutsideActivation
             }
-            if (existing == null && scheduledDate == virtual.nominalDate) {
+            if (existing == null) {
+                val occurrence = virtual ?: return@editRecurring OccurrenceEditResult.NotFound
+                if (scheduledDate == occurrence.nominalDate) {
+                    return@editRecurring OccurrenceEditResult.Unchanged
+                }
+                val current = insertVirtual(occurrence)
+                workouts.update(current.copy(scheduledDate = scheduledDate.toString()))
+                return@editRecurring OccurrenceEditResult.Saved(current.id)
+            }
+            if (existing.scheduledDate == scheduledDate.toString()) {
                 return@editRecurring OccurrenceEditResult.Unchanged
             }
-            val current = existing ?: insertVirtual(virtual)
-            if (current.scheduledDate == scheduledDate.toString()) {
-                return@editRecurring OccurrenceEditResult.Unchanged
-            }
-            workouts.update(current.copy(scheduledDate = scheduledDate.toString()))
-            OccurrenceEditResult.Saved(current.id)
+            workouts.update(existing.copy(scheduledDate = scheduledDate.toString()))
+            OccurrenceEditResult.Saved(existing.id)
         }
     }
 
@@ -87,10 +92,11 @@ class ScheduleOccurrenceRepository(
             return guard(OccurrenceEditResult.TemplateArchived)
         }
         return editRecurring(target) { existing, virtual ->
-            if (existing == null && virtual.templateId == template.id) {
+            if (existing == null && virtual?.templateId == template.id) {
                 return@editRecurring OccurrenceEditResult.Unchanged
             }
-            val current = existing ?: insertVirtual(virtual)
+            val current = existing ?: virtual?.let { insertVirtual(it) }
+                ?: return@editRecurring OccurrenceEditResult.NotFound
             if (current.templateId == template.id && current.templateName == template.name) {
                 return@editRecurring OccurrenceEditResult.Unchanged
             }
@@ -101,7 +107,8 @@ class ScheduleOccurrenceRepository(
 
     override suspend fun skipRecurring(target: RecurringOccurrenceTarget): OccurrenceEditResult {
         return editRecurring(target) { existing, virtual ->
-            val current = existing ?: insertVirtual(virtual)
+            val current = existing ?: virtual?.let { insertVirtual(it) }
+                ?: return@editRecurring OccurrenceEditResult.NotFound
             if (current.cancelledAt != null) {
                 return@editRecurring OccurrenceEditResult.Unchanged
             }
@@ -134,7 +141,7 @@ class ScheduleOccurrenceRepository(
             if (linkedSession(existing.id)) {
                 return@write OccurrenceEditResult.LinkedToSession
             }
-            if (resolveVirtual(activation, target) == null) {
+            if (!acceptedPersisted(activation, existing, target)) {
                 return@write OccurrenceEditResult.NotFound
             }
             workouts.update(existing.copy(cancelledAt = null))
@@ -232,6 +239,9 @@ class ScheduleOccurrenceRepository(
                 target.slotId,
                 target.nominalDate.toString()
             )
+            if (existing != null && !acceptedPersisted(activation, existing, target)) {
+                return@write OccurrenceEditResult.NotFound
+            }
             if (existing?.entitlementSuspendedOn != null) {
                 return@write OccurrenceEditResult.Suspended
             }
@@ -241,13 +251,17 @@ class ScheduleOccurrenceRepository(
             if (existing?.cancelledAt != null) {
                 return@write OccurrenceEditResult.NotFound
             }
+            if (existing != null) {
+                if (existing.scheduledDate != dates.today().toString()) {
+                    return@write OccurrenceEditResult.NotFound
+                }
+                return@write OccurrenceEditResult.Saved(existing.id)
+            }
             val virtual = resolveVirtual(activation, target) ?: return@write OccurrenceEditResult.NotFound
-            val scheduledDate = existing?.scheduledDate ?: virtual.nominalDate.toString()
-            if (scheduledDate != dates.today().toString()) {
+            if (virtual.nominalDate.toString() != dates.today().toString()) {
                 return@write OccurrenceEditResult.NotFound
             }
-            val current = existing ?: insertVirtual(virtual)
-            OccurrenceEditResult.Saved(current.id)
+            OccurrenceEditResult.Saved(insertVirtual(virtual).id)
         }
     }
 
@@ -293,7 +307,7 @@ class ScheduleOccurrenceRepository(
 
     private suspend fun editRecurring(
         target: RecurringOccurrenceTarget,
-        edit: suspend (ScheduledWorkoutEntity?, RecurrenceOccurrence) -> OccurrenceEditResult
+        edit: suspend (ScheduledWorkoutEntity?, RecurrenceOccurrence?) -> OccurrenceEditResult
     ): OccurrenceEditResult {
         if (!canWrite()) {
             return OccurrenceEditResult.ReadOnly
@@ -309,6 +323,9 @@ class ScheduleOccurrenceRepository(
                 target.slotId,
                 target.nominalDate.toString()
             )
+            if (existing != null && !acceptedPersisted(activation, existing, target)) {
+                return@write OccurrenceEditResult.NotFound
+            }
             if (existing?.entitlementSuspendedOn != null) {
                 return@write OccurrenceEditResult.Suspended
             }
@@ -316,14 +333,31 @@ class ScheduleOccurrenceRepository(
                 return@write OccurrenceEditResult.LinkedToSession
             }
             val virtual = resolveVirtual(activation, target)
-            if (virtual == null && existing == null) {
-                return@write OccurrenceEditResult.NotFound
-            }
-            if (virtual == null) {
+            if (existing == null && virtual == null) {
                 return@write OccurrenceEditResult.NotFound
             }
             edit(existing, virtual)
         }
+    }
+
+    /**
+     * A stored recurring row keeps the identity it was created with.
+     * A later revision does not have to emit that nominal date again.
+     */
+    private suspend fun acceptedPersisted(
+        activation: WorkoutScheduleActivationEntity,
+        row: ScheduledWorkoutEntity,
+        target: RecurringOccurrenceTarget
+    ): Boolean {
+        if (row.activationId != target.activationId || row.slotId != target.slotId) {
+            return false
+        }
+        val nominal = row.nominalDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return false
+        if (nominal != target.nominalDate || !contains(activation, nominal)) {
+            return false
+        }
+        val slot = scheduling.slotsForSchedule(activation.scheduleId).firstOrNull { it.id == row.slotId }
+        return slot?.scheduleId == activation.scheduleId
     }
 
     private suspend fun resolveVirtual(

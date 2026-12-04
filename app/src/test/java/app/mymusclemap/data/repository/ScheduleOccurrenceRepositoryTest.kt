@@ -16,6 +16,7 @@ import app.mymusclemap.domain.DateProvider
 import app.mymusclemap.domain.entitlement.OpenFeatureEntitlements
 import app.mymusclemap.domain.entitlement.SelectiveFeatureEntitlements
 import app.mymusclemap.domain.schedule.OccurrenceEditResult
+import app.mymusclemap.domain.schedule.PlanWorkoutAction
 import app.mymusclemap.domain.schedule.PlanCalendarDay
 import app.mymusclemap.domain.schedule.PlanCalendarMerge
 import app.mymusclemap.domain.schedule.PlanItem
@@ -518,6 +519,221 @@ class ScheduleOccurrenceRepositoryTest {
     }
 
     @Test
+    fun aPersistedOccurrenceStaysStartableAfterItsNominalDateLeavesTheRevision() = runTest {
+        val database = open()
+        try {
+            val schedule = weekly(database, "Strength", listOf(3 to "Pull"))
+            val activation = activate(database, schedule)
+            val slot = database.schedulingDao().slotsForSchedule(schedule).single().id
+            database.workoutTemplateDao().insertTemplate(WorkoutTemplateEntity(2, "Push", "push", null, false, 1, 1))
+            val target = RecurringOccurrenceTarget(activation, slot, thursday)
+            val editor = edits(database)
+            val virtual = project(database, thursday, thursday).single()
+            assertNull(virtual.materializedId)
+            assertEquals(thursday, virtual.nominalDate)
+            val created = editor.prepareRecurringStart(target) as OccurrenceEditResult.Saved
+            assertEquals(created.id, (editor.replaceRecurring(target, 2) as OccurrenceEditResult.Saved).id)
+            retireThursday(database, schedule, slot)
+            assertTrue(project(database, thursday.plusDays(7), thursday.plusDays(7)).isEmpty())
+            val shown = project(database, thursday, thursday).single()
+            assertEquals(created.id, shown.materializedId)
+            assertEquals(activation, shown.activationId)
+            assertEquals(slot, shown.slotId)
+            assertEquals(thursday, shown.nominalDate)
+            assertEquals("Push", shown.templateName)
+            val quick = shown.toQuickStartOrNull()!!
+            assertEquals(created.id, quick.materializedId)
+            assertEquals(activation, quick.activationId)
+            assertEquals(slot, quick.slotId)
+            assertEquals(thursday, quick.nominalDate)
+            val plan = PlanCalendarMerge.window(
+                today = thursday,
+                start = thursday,
+                endInclusive = thursday,
+                active = listOf(shown),
+                historical = emptyList(),
+                sessions = emptyList(),
+                canPlan = true
+            ).rows.getValue(thursday).single()
+            assertEquals("Push", plan.templateName)
+            assertEquals(2L, plan.templateId)
+            val action = plan.action as PlanWorkoutAction.Recurring
+            assertEquals(activation, action.activationId)
+            assertEquals(slot, action.slotId)
+            assertEquals(thursday, action.nominalDate)
+            val started = editor.prepareRecurringStart(target) as OccurrenceEditResult.Saved
+            val again = editor.prepareRecurringStart(target) as OccurrenceEditResult.Saved
+            assertEquals(created.id, started.id)
+            assertEquals(created.id, again.id)
+            assertEquals(1, stored(database))
+            val kept = database.scheduledWorkoutDao().getEntity(created.id)!!
+            assertEquals(thursday.toString(), kept.scheduledDate)
+            assertEquals(thursday.toString(), kept.nominalDate)
+            assertEquals(activation, kept.activationId)
+            assertEquals(slot, kept.slotId)
+            assertEquals(2L, kept.templateId)
+            assertEquals("Push", kept.templateName)
+            val moved = editor.moveRecurring(target, friday) as OccurrenceEditResult.Saved
+            assertEquals(created.id, moved.id)
+            val edited = database.scheduledWorkoutDao().getEntity(created.id)!!
+            assertEquals(friday.toString(), edited.scheduledDate)
+            assertEquals(thursday.toString(), edited.nominalDate)
+            assertEquals(activation, edited.activationId)
+            assertEquals(slot, edited.slotId)
+            assertEquals(2L, edited.templateId)
+            assertEquals(1, stored(database))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun aRevisionCannotReviveAFabricatedOrClosedPersistedOccurrence() = runTest {
+        val database = open()
+        try {
+            val schedule = weekly(database, "Strength", listOf(3 to "Pull"))
+            val activation = activate(database, schedule)
+            val slot = database.schedulingDao().slotsForSchedule(schedule).single().id
+            val target = RecurringOccurrenceTarget(activation, slot, thursday)
+            val editor = edits(database)
+            val created = editor.prepareRecurringStart(target) as OccurrenceEditResult.Saved
+            retireThursday(database, schedule, slot)
+            val missing = RecurringOccurrenceTarget(activation, slot, wednesday)
+            assertEquals(OccurrenceEditResult.NotFound, editor.prepareRecurringStart(missing))
+            assertEquals(OccurrenceEditResult.NotFound, editor.moveRecurring(missing, friday))
+            val other = weekly(database, "Other", listOf(3 to "Pull"))
+            val otherSlot = database.schedulingDao().slotsForSchedule(other).single().id
+            database.scheduledWorkoutDao().insert(
+                ScheduledWorkoutEntity(
+                    scheduledDate = thursday.toString(),
+                    originalScheduledDate = thursday.toString(),
+                    templateId = 1,
+                    templateName = "Pull",
+                    createdAt = 1,
+                    activationId = activation,
+                    slotId = otherSlot,
+                    nominalDate = thursday.toString()
+                )
+            )
+            val borrowed = RecurringOccurrenceTarget(activation, otherSlot, thursday)
+            assertEquals(OccurrenceEditResult.NotFound, editor.prepareRecurringStart(borrowed))
+            assertEquals(OccurrenceEditResult.NotFound, editor.replaceRecurring(borrowed, 1))
+            val skipped = editor.skipRecurring(target) as OccurrenceEditResult.Saved
+            assertEquals(created.id, skipped.id)
+            assertEquals(OccurrenceEditResult.NotFound, editor.prepareRecurringStart(target))
+            val cancelled = database.scheduledWorkoutDao().getEntity(created.id)!!
+            assertTrue(cancelled.cancelledAt != null)
+            val restored = editor.restoreRecurring(target) as OccurrenceEditResult.Saved
+            assertEquals(created.id, restored.id)
+            assertNull(database.scheduledWorkoutDao().getEntity(created.id)!!.cancelledAt)
+            editor.skipRecurring(target)
+            database.scheduledWorkoutDao().update(
+                database.scheduledWorkoutDao().getEntity(created.id)!!.copy(entitlementSuspendedOn = thursday.toString(), cancelledAt = null)
+            )
+            assertEquals(OccurrenceEditResult.Suspended, editor.prepareRecurringStart(target))
+            assertEquals(OccurrenceEditResult.Suspended, editor.moveRecurring(target, friday))
+            assertEquals(thursday.toString(), database.scheduledWorkoutDao().getEntity(created.id)!!.entitlementSuspendedOn)
+            database.scheduledWorkoutDao().update(
+                database.scheduledWorkoutDao().getEntity(created.id)!!.copy(entitlementSuspendedOn = null)
+            )
+            ScheduleActivationRepository(database, clock, dates(), OpenFeatureEntitlements).deactivate(schedule)
+            assertEquals(OccurrenceEditResult.ClosedActivation, editor.prepareRecurringStart(target))
+            assertEquals(OccurrenceEditResult.ClosedActivation, editor.moveRecurring(target, friday))
+            val stopped = database.scheduledWorkoutDao().getEntity(created.id)!!
+            assertEquals(thursday.toString(), stopped.scheduledDate)
+            assertEquals(thursday.toString(), stopped.nominalDate)
+            assertEquals(
+                OccurrenceEditResult.ReadOnly,
+                edits(database, SelectiveFeatureEntitlements(emptySet())).prepareRecurringStart(target)
+            )
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun aLinkedPersistedOccurrenceIsNotReplacedAfterTheRevisionDropsIt() = runTest {
+        val database = open()
+        try {
+            val schedule = weekly(database, "Strength", listOf(3 to "Pull"))
+            val activation = activate(database, schedule)
+            val slot = database.schedulingDao().slotsForSchedule(schedule).single().id
+            database.workoutTemplateDao().insertTemplate(WorkoutTemplateEntity(2, "Push", "push", null, false, 1, 1))
+            val target = RecurringOccurrenceTarget(activation, slot, thursday)
+            val editor = edits(database)
+            val created = editor.prepareRecurringStart(target) as OccurrenceEditResult.Saved
+            retireThursday(database, schedule, slot)
+            val running = session(created.id, "IN_PROGRESS")
+            database.workoutSessionDao().insertSession(running)
+            assertEquals(OccurrenceEditResult.LinkedToSession, editor.prepareRecurringStart(target))
+            assertEquals(OccurrenceEditResult.LinkedToSession, editor.replaceRecurring(target, 2))
+            database.workoutSessionDao().updateSession(
+                running.copy(status = "COMPLETED", finishedAt = 20, activeLock = null)
+            )
+            assertEquals(OccurrenceEditResult.LinkedToSession, editor.prepareRecurringStart(target))
+            assertEquals(OccurrenceEditResult.LinkedToSession, editor.moveRecurring(target, friday))
+            val kept = database.scheduledWorkoutDao().getEntity(created.id)!!
+            assertEquals(1L, kept.templateId)
+            assertEquals(thursday.toString(), kept.scheduledDate)
+            assertEquals(thursday.toString(), kept.nominalDate)
+            assertEquals(created.id, database.workoutSessionDao().getSessionIdByScheduledWorkoutId(created.id))
+            assertEquals(1, stored(database))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun aMidCycleRevisionKeepsTheEarlierOccurrenceAndTheNewPattern() = runTest {
+        val database = open()
+        try {
+            val schedule = weekly(database, "Strength", listOf(2 to "Pull", 3 to "Push"))
+            val activation = activate(database, schedule)
+            val slots = database.schedulingDao().slotsForSchedule(schedule)
+            val wednesdaySlot = slots[0].id
+            val thursdaySlot = slots[1].id
+            val editor = edits(database)
+            val thursdayTarget = RecurringOccurrenceTarget(activation, thursdaySlot, thursday)
+            val created = editor.prepareRecurringStart(thursdayTarget) as OccurrenceEditResult.Saved
+            val revision = database.schedulingDao().insertRevision(
+                WorkoutScheduleRevisionEntity(
+                    scheduleId = schedule,
+                    effectiveFrom = thursday.toString(),
+                    cycleMode = "WEEKLY",
+                    cycleLengthDays = 7
+                )
+            )
+            database.schedulingDao().insertPlacement(
+                WorkoutSchedulePlacementEntity(
+                    revisionId = revision,
+                    slotId = wednesdaySlot,
+                    dayIndex = 4,
+                    position = 0,
+                    templateId = 1,
+                    templateName = "Pull"
+                )
+            )
+            val wednesdayTarget = RecurringOccurrenceTarget(activation, wednesdaySlot, wednesday)
+            val skipped = editor.skipRecurring(wednesdayTarget) as OccurrenceEditResult.Saved
+            assertTrue(skipped.id != created.id)
+            val started = editor.prepareRecurringStart(thursdayTarget) as OccurrenceEditResult.Saved
+            assertEquals(created.id, started.id)
+            val nextFriday = friday.plusDays(7)
+            val generated = project(database, nextFriday, nextFriday).single()
+            assertNull(generated.materializedId)
+            assertEquals(wednesdaySlot, generated.slotId)
+            assertEquals(nextFriday, generated.nominalDate)
+            assertTrue(project(database, thursday.plusDays(7), thursday.plusDays(7)).isEmpty())
+            val shown = project(database, thursday, thursday).mapNotNull { it.toQuickStartOrNull() }.single()
+            assertEquals(created.id, shown.materializedId)
+            assertEquals(thursdaySlot, shown.slotId)
+            assertEquals(2, stored(database))
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun prepareRejectsSkippedSuspendedClosedFutureAndFreeStarts() = runTest {
         val database = open()
         try {
@@ -793,6 +1009,27 @@ class ScheduleOccurrenceRepositoryTest {
         val result = ScheduleActivationRepository(database, clock, dates(), OpenFeatureEntitlements)
             .activate(scheduleId, monday, plannedEnd)
         return (result as ActivationResult.Activated).id
+    }
+
+    private suspend fun retireThursday(database: WeightDatabase, schedule: Long, slot: Long) {
+        val revision = database.schedulingDao().insertRevision(
+            WorkoutScheduleRevisionEntity(
+                scheduleId = schedule,
+                effectiveFrom = thursday.toString(),
+                cycleMode = "WEEKLY",
+                cycleLengthDays = 7
+            )
+        )
+        database.schedulingDao().insertPlacement(
+            WorkoutSchedulePlacementEntity(
+                revisionId = revision,
+                slotId = slot,
+                dayIndex = 0,
+                position = 0,
+                templateId = 1,
+                templateName = "Pull"
+            )
+        )
     }
 
     private suspend fun weekly(database: WeightDatabase, name: String, days: List<Pair<Int, String>>): Long {
