@@ -25,6 +25,8 @@ interface PlaySubscriptionJpaRepository extends JpaRepository<PlaySubscriptionEn
     boolean hasEntitledSubscription(@Param("userId") UUID userId, @Param("now") Instant now);
 
     List<PlaySubscriptionEntity> findByLinkedUserIdOrderByUpdatedAtDesc(UUID linkedUserId);
+
+    List<PlaySubscriptionEntity> findByLinkedUserId(UUID linkedUserId);
 }
 
 interface PlayRtdnMessageJpaRepository extends JpaRepository<PlayRtdnMessageEntity, String> {

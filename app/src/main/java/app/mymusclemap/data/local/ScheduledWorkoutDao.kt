@@ -67,10 +67,26 @@ interface ScheduledWorkoutDao {
         WHERE scheduledDate = :scheduledDate
           AND templateId = :templateId
           AND cancelledAt IS NULL
+          AND entitlementSuspendedOn IS NULL
+          AND activationId IS NULL
+          AND slotId IS NULL
+          AND nominalDate IS NULL
+          AND periodIndex IS NULL
         LIMIT 1
         """
     )
     suspend fun findActiveByDateAndTemplate(scheduledDate: String, templateId: Long): ScheduledWorkoutEntity?
+
+    @Query(
+        """
+        SELECT * FROM scheduled_workouts
+        WHERE activationId = :activationId
+          AND slotId = :slotId
+          AND nominalDate = :nominalDate
+        LIMIT 1
+        """
+    )
+    suspend fun findRecurring(activationId: Long, slotId: Long, nominalDate: String): ScheduledWorkoutEntity?
 
     @Query(
         SCHEDULED_WORKOUT_SELECT + """

@@ -46,8 +46,8 @@ class AppBottomBarLayoutTest {
         render(hasActiveSession = false, onWorkoutAction = { workouts += 1 })
         composeRule.onNodeWithText(testString(R.string.nav_dashboard)).assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.nav_library)).assertIsDisplayed()
-        composeRule.onNodeWithText(testString(R.string.statistics_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(testString(R.string.nav_journal)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.nav_plan)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.nav_progress)).assertIsDisplayed()
         composeRule.onAllNodesWithText(testString(R.string.nav_workout)).assertCountEquals(0)
         composeRule.onNodeWithContentDescription(testString(R.string.action_start_workout)).assertIsDisplayed()
         composeRule.onNodeWithTag(BOTTOM_WORKOUT_ACTION).assert(hasRole(Role.Button))
@@ -79,19 +79,19 @@ class AppBottomBarLayoutTest {
         val overview = composeRule.onNodeWithTag(BOTTOM_OVERVIEW).getBoundsInRoot()
         val library = composeRule.onNodeWithTag(BOTTOM_LIBRARY).getBoundsInRoot()
         val action = composeRule.onNodeWithTag(BOTTOM_WORKOUT_ACTION).getBoundsInRoot()
-        val statistics = composeRule.onNodeWithTag(BOTTOM_STATISTICS).getBoundsInRoot()
-        val journal = composeRule.onNodeWithTag(BOTTOM_JOURNAL).getBoundsInRoot()
+        val plan = composeRule.onNodeWithTag(BOTTOM_PLAN).getBoundsInRoot()
+        val progress = composeRule.onNodeWithTag(BOTTOM_PROGRESS).getBoundsInRoot()
         assertTrue(overview.left < library.left)
         assertTrue(library.left < action.left)
-        assertTrue(action.left < statistics.left)
-        assertTrue(statistics.left < journal.left)
+        assertTrue(action.left < plan.left)
+        assertTrue(plan.left < progress.left)
         val center = (action.left + action.right) / 2
         assertTrue("workout should sit in the center", center > 160.dp && center < 200.dp)
         assertFalse("overview and library overlap $overview $library", overlaps(overview, library))
         assertFalse("library and action overlap $library $action", overlaps(library, action))
-        assertFalse("action and statistics overlap $action $statistics", overlaps(action, statistics))
-        assertFalse("statistics and journal overlap $statistics $journal", overlaps(statistics, journal))
-        listOf(overview, library, action, statistics, journal).forEach { bounds ->
+        assertFalse("action and plan overlap $action $plan", overlaps(action, plan))
+        assertFalse("plan and progress overlap $plan $progress", overlaps(plan, progress))
+        listOf(overview, library, action, plan, progress).forEach { bounds ->
             assertTrue("touch width $bounds", bounds.right - bounds.left >= 48.dp)
             assertTrue("touch height $bounds", bounds.bottom - bounds.top >= 48.dp)
             assertTrue("stays on 360dp $bounds", bounds.right <= 360.dp + 1.dp)
@@ -105,17 +105,17 @@ class AppBottomBarLayoutTest {
         val overview = composeRule.onNodeWithTag(BOTTOM_OVERVIEW).getBoundsInRoot()
         val library = composeRule.onNodeWithTag(BOTTOM_LIBRARY).getBoundsInRoot()
         val action = composeRule.onNodeWithTag(BOTTOM_WORKOUT_ACTION).getBoundsInRoot()
-        val statistics = composeRule.onNodeWithTag(BOTTOM_STATISTICS).getBoundsInRoot()
-        val journal = composeRule.onNodeWithTag(BOTTOM_JOURNAL).getBoundsInRoot()
+        val plan = composeRule.onNodeWithTag(BOTTOM_PLAN).getBoundsInRoot()
+        val progress = composeRule.onNodeWithTag(BOTTOM_PROGRESS).getBoundsInRoot()
         listOf(
             overview to library,
             library to action,
-            action to statistics,
-            statistics to journal
+            action to plan,
+            plan to progress
         ).forEach { (first, second) ->
             assertFalse("overlap $first $second", overlaps(first, second))
         }
-        listOf(overview, library, action, statistics, journal).forEach { bounds ->
+        listOf(overview, library, action, plan, progress).forEach { bounds ->
             assertTrue("touch width $bounds", bounds.right - bounds.left >= 48.dp)
             assertTrue("stays on 320dp $bounds", bounds.right <= 320.dp + 1.dp)
         }
@@ -134,15 +134,22 @@ class AppBottomBarLayoutTest {
     }
 
     @Test
-    fun statisticsTabUsesTheStatisticsDestinationAndShowsSelected() {
-        var opened = 0
-        render(selectedRoute = AppRoutes.STATISTICS, onStatistics = { opened += 1 })
-        composeRule.onNodeWithTag(BOTTOM_STATISTICS).performClick()
-        assertEquals(1, opened)
-        composeRule.onNodeWithTag(BOTTOM_STATISTICS)
+    fun planAndProgressSelectTheirDestinations() {
+        var plans = 0
+        var progress = 0
+        render(
+            selectedRoute = AppRoutes.PLAN,
+            onPlan = { plans += 1 },
+            onProgress = { progress += 1 }
+        )
+        composeRule.onNodeWithTag(BOTTOM_PLAN).performClick()
+        assertEquals(1, plans)
+        composeRule.onNodeWithTag(BOTTOM_PLAN)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
         composeRule.onNodeWithTag(BOTTOM_OVERVIEW)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, false))
+        composeRule.onNodeWithTag(BOTTOM_PROGRESS).performClick()
+        assertEquals(1, progress)
     }
 
     private fun render(
@@ -152,7 +159,8 @@ class AppBottomBarLayoutTest {
         selectedRoute: String = AppRoutes.OVERVIEW,
         width: androidx.compose.ui.unit.Dp = 360.dp,
         onLibrary: () -> Unit = {},
-        onStatistics: () -> Unit = {},
+        onPlan: () -> Unit = {},
+        onProgress: () -> Unit = {},
         onWorkoutAction: () -> Unit = {}
     ) {
         composeRule.setContent {
@@ -172,8 +180,8 @@ class AppBottomBarLayoutTest {
                             highlightWorkoutAction = highlightWorkoutAction,
                             onOverview = {},
                             onLibrary = onLibrary,
-                            onStatistics = onStatistics,
-                            onJournal = {},
+                            onPlan = onPlan,
+                            onProgress = onProgress,
                             onWorkoutAction = onWorkoutAction
                         )
                     }

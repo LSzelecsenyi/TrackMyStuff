@@ -107,7 +107,15 @@ object AppBackupValidator {
         requireUnique(tables.scheduledWorkouts.map { it.id }, "scheduled_workouts.id", errors)
         requireUnique(
             tables.scheduledWorkouts
-                .filter { it.cancelledAt == null && it.templateId != null }
+                .filter { row ->
+                    row.cancelledAt == null &&
+                        row.entitlementSuspendedOn == null &&
+                        row.templateId != null &&
+                        row.activationId == null &&
+                        row.slotId == null &&
+                        row.nominalDate == null &&
+                        row.periodIndex == null
+                }
                 .map { it.scheduledDate to it.templateId },
             "scheduled_workouts.date_template",
             errors

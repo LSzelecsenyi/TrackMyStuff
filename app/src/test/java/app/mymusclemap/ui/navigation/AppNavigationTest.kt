@@ -9,14 +9,14 @@ import org.junit.Test
 
 class AppNavigationTest {
     @Test
-    fun bottomNavigationContainsOverviewLibraryStatisticsAndJournal() {
+    fun bottomNavigationContainsOverviewLibraryPlanAndProgress() {
         assertEquals(4, AppNavigation.rootTabs.size)
         assertEquals(
             listOf(
                 R.string.nav_dashboard,
                 R.string.nav_library,
-                R.string.statistics_title,
-                R.string.nav_journal
+                R.string.nav_plan,
+                R.string.nav_progress
             ),
             AppNavigation.rootTabs.map { it.labelRes }
         )
@@ -24,11 +24,13 @@ class AppNavigationTest {
             listOf(
                 AppRoutes.OVERVIEW,
                 AppRoutes.LIBRARY,
-                AppRoutes.STATISTICS_GRAPH,
-                AppRoutes.JOURNAL
+                AppRoutes.PLAN,
+                AppRoutes.PROGRESS
             ),
             AppNavigation.rootTabs.map { it.route }
         )
+        assertFalse(AppNavigation.rootTabs.any { it.route == AppRoutes.JOURNAL })
+        assertFalse(AppNavigation.rootTabs.any { it.route == AppRoutes.STATISTICS_GRAPH })
         assertFalse(AppNavigation.rootTabs.any { it.route == AppRoutes.TEMPLATES })
         assertFalse(AppNavigation.rootTabs.any { it.route == AppRoutes.EXERCISES })
         assertFalse(AppNavigation.rootTabs.any { it.route == AppRoutes.SETTINGS })
@@ -88,22 +90,26 @@ class AppNavigationTest {
     }
 
     @Test
-    fun statisticsIsABottomDestinationAndReusesTheExistingGraph() {
+    fun progressHostsStatisticsAndKeepsDetailRoutesOffTheBar() {
         val navigation = AppNavigation.openStatistics(AppRoutes.OVERVIEW)
-        assertEquals(AppRoutes.STATISTICS_GRAPH, navigation.targetRoute)
+        assertEquals(AppRoutes.PROGRESS, navigation.targetRoute)
         assertEquals(AppRoutes.OVERVIEW, navigation.backTarget)
         assertTrue(navigation.shouldPush)
-        assertFalse(AppNavigation.openStatistics(AppRoutes.STATISTICS_GRAPH).shouldPush)
-        assertTrue(AppNavigation.showsBottomBar(AppRoutes.STATISTICS))
+        assertFalse(AppNavigation.openStatistics(AppRoutes.PROGRESS).shouldPush)
+        assertFalse(AppNavigation.openStatistics(AppRoutes.PROGRESS_HOME).shouldPush)
+        assertTrue(AppNavigation.showsBottomBar(AppRoutes.PROGRESS_HOME))
+        assertTrue(AppNavigation.showsBottomBar(AppRoutes.PLAN))
         assertFalse(AppNavigation.showsBottomBar(AppRoutes.STATISTICS_MUSCLES))
-        assertFalse(AppNavigation.showsBottomBar(AppRoutes.STATISTICS_GRAPH))
-        assertEquals(AppRoutes.STATISTICS, AppNavigation.bottomTabRoute(AppRoutes.STATISTICS))
-        assertEquals(AppRoutes.STATISTICS, AppNavigation.bottomTabRoute(AppRoutes.STATISTICS_GRAPH))
-        assertEquals(AppRoutes.OVERVIEW, AppNavigation.backFromRootTab(AppRoutes.STATISTICS))
-        assertEquals(AppRoutes.OVERVIEW, AppNavigation.backFromRootTab(AppRoutes.STATISTICS_GRAPH))
-        assertTrue(AppNavigation.rootTabs.any { it.route == AppRoutes.STATISTICS_GRAPH })
-        assertFalse(AppNavigation.shouldNavigate(AppRoutes.STATISTICS_GRAPH, AppRoutes.STATISTICS_GRAPH))
-        assertTrue(AppNavigation.shouldNavigate(AppRoutes.OVERVIEW, AppRoutes.STATISTICS_GRAPH))
+        assertFalse(AppNavigation.showsBottomBar(AppRoutes.STATISTICS_EXERCISES))
+        assertFalse(AppNavigation.showsBottomBar(AppRoutes.REPORTS))
+        assertEquals(AppRoutes.PROGRESS, AppNavigation.bottomTabRoute(AppRoutes.PROGRESS_HOME))
+        assertEquals(AppRoutes.PROGRESS, AppNavigation.bottomTabRoute(AppRoutes.STATISTICS))
+        assertEquals(AppRoutes.PROGRESS, AppNavigation.bottomTabRoute(AppRoutes.JOURNAL))
+        assertEquals(AppRoutes.OVERVIEW, AppNavigation.backFromRootTab(AppRoutes.PROGRESS_HOME))
+        assertEquals(AppRoutes.OVERVIEW, AppNavigation.backFromRootTab(AppRoutes.PLAN))
+        assertTrue(AppNavigation.rootTabs.any { it.route == AppRoutes.PROGRESS })
+        assertFalse(AppNavigation.shouldNavigate(AppRoutes.PROGRESS, AppRoutes.PROGRESS))
+        assertTrue(AppNavigation.shouldNavigate(AppRoutes.OVERVIEW, AppRoutes.PROGRESS))
     }
 
     @Test
@@ -192,6 +198,8 @@ class AppNavigationTest {
     fun bottomBarIsVisibleOnOverviewJournalAndRootLists() {
         assertTrue(AppNavigation.showsBottomBar(AppRoutes.OVERVIEW))
         assertTrue(AppNavigation.showsBottomBar(AppRoutes.LIBRARY))
+        assertTrue(AppNavigation.showsBottomBar(AppRoutes.PLAN))
+        assertTrue(AppNavigation.showsBottomBar(AppRoutes.PROGRESS_HOME))
         assertTrue(AppNavigation.showsBottomBar(AppRoutes.STATISTICS))
         assertTrue(AppNavigation.showsBottomBar(AppRoutes.JOURNAL))
         assertTrue(AppNavigation.showsBottomBar(AppRoutes.EXERCISES))
@@ -264,26 +272,26 @@ class AppNavigationTest {
 
     @Test
     fun workoutDetailReturnsToSourceAndDoesNotDuplicate() {
-        val fromJournal = AppNavigation.openWorkoutDetail(AppRoutes.JOURNAL)
+        val fromJournal = AppNavigation.openWorkoutDetail(AppRoutes.PROGRESS_HOME)
         assertEquals(AppRoutes.WORKOUT_DETAIL, fromJournal.targetRoute)
-        assertEquals(AppRoutes.JOURNAL, fromJournal.backTarget)
+        assertEquals(AppRoutes.PROGRESS_HOME, fromJournal.backTarget)
         assertTrue(fromJournal.shouldPush)
         val fromOverview = AppNavigation.openWorkoutDetail(AppRoutes.OVERVIEW)
         assertEquals(AppRoutes.OVERVIEW, fromOverview.backTarget)
-        assertEquals(AppRoutes.JOURNAL, AppNavigation.openWorkoutDetail(AppRoutes.TEMPLATES).backTarget)
+        assertEquals(AppRoutes.PROGRESS_HOME, AppNavigation.openWorkoutDetail(AppRoutes.TEMPLATES).backTarget)
         assertFalse(AppNavigation.openWorkoutDetail(AppRoutes.WORKOUT_DETAIL).shouldPush)
         assertFalse(AppNavigation.openWorkoutDetail("workout_detail?sessionId=3").shouldPush)
     }
 
     @Test
     fun workoutImportOpensFromJournalHidesBottomBarAndDoesNotDuplicate() {
-        val navigation = AppNavigation.openWorkoutImport(AppRoutes.JOURNAL)
+        val navigation = AppNavigation.openWorkoutImport(AppRoutes.PROGRESS_HOME)
         assertEquals(AppRoutes.WORKOUT_IMPORT, navigation.targetRoute)
-        assertEquals(AppRoutes.JOURNAL, navigation.backTarget)
+        assertEquals(AppRoutes.PROGRESS_HOME, navigation.backTarget)
         assertTrue(navigation.shouldPush)
         assertFalse(AppNavigation.showsBottomBar(AppRoutes.WORKOUT_IMPORT))
         assertFalse(AppNavigation.openWorkoutImport(AppRoutes.WORKOUT_IMPORT).shouldPush)
-        assertEquals(AppRoutes.JOURNAL, AppNavigation.openWorkoutImport(AppRoutes.WORKOUT_IMPORT).backTarget)
+        assertEquals(AppRoutes.PROGRESS_HOME, AppNavigation.openWorkoutImport(AppRoutes.WORKOUT_IMPORT).backTarget)
         assertEquals(AppRoutes.LIBRARY, AppNavigation.catalogEntryPoint())
         assertTrue(AppNavigation.catalogEntryPoint() != AppRoutes.WORKOUT_IMPORT)
     }
@@ -313,6 +321,8 @@ class AppNavigationTest {
     @Test
     fun backFromNonDefaultRootReturnsToOverview() {
         assertEquals(AppRoutes.OVERVIEW, AppNavigation.backFromRootTab(AppRoutes.LIBRARY))
+        assertEquals(AppRoutes.OVERVIEW, AppNavigation.backFromRootTab(AppRoutes.PLAN))
+        assertEquals(AppRoutes.OVERVIEW, AppNavigation.backFromRootTab(AppRoutes.PROGRESS))
         assertEquals(AppRoutes.OVERVIEW, AppNavigation.backFromRootTab(AppRoutes.JOURNAL))
         assertEquals(AppRoutes.OVERVIEW, AppNavigation.backFromRootTab(AppRoutes.STATISTICS))
         assertNull(AppNavigation.backFromRootTab(AppRoutes.OVERVIEW))

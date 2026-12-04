@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,14 @@ import app.mymusclemap.data.preferences.FounderMilestoneAcknowledgements
 import app.mymusclemap.domain.entitlement.FounderProgramRules
 import app.mymusclemap.domain.entitlement.FounderProgramStatus
 import app.mymusclemap.ui.library.LibraryScreen
+import app.mymusclemap.ui.plan.PlanCalendarDestination
+import app.mymusclemap.ui.plan.PlanScreen
+import app.mymusclemap.ui.plan.ScheduleCycleEditorScreen
+import app.mymusclemap.ui.plan.ScheduleCycleEditorViewModel
+import app.mymusclemap.ui.plan.ScheduleListScreen
+import app.mymusclemap.ui.plan.ScheduleListViewModel
+import app.mymusclemap.ui.plan.ScheduleMessage
+import app.mymusclemap.ui.progress.ProgressScreen
 import app.mymusclemap.ui.founder.FounderMilestone
 import app.mymusclemap.ui.founder.overviewFounderMilestone
 import app.mymusclemap.ui.founder.FounderProgramUiState
@@ -169,6 +178,7 @@ import java.time.LocalDate
 
 private const val ARG_EXERCISE_ID = "exerciseId"
 private const val ARG_TEMPLATE_ID = "templateId"
+private const val ARG_SCHEDULE_ID = "scheduleId"
 private const val ARG_SESSION_ID = "sessionId"
 private const val ARG_EXERCISES = "exercises"
 private const val ARG_COMPLETED_SETS = "completedSets"
@@ -195,6 +205,10 @@ private fun templateEditorRoute(templateId: Long?): String {
     return "${AppRoutes.TEMPLATE_EDITOR}?$ARG_TEMPLATE_ID=${templateId ?: -1L}"
 }
 
+private fun scheduleEditorRoute(scheduleId: Long): String {
+    return "${AppRoutes.SCHEDULE_EDITOR}?$ARG_SCHEDULE_ID=$scheduleId"
+}
+
 private fun statisticsExerciseRoute(exerciseId: Long): String {
     return "${AppRoutes.STATISTICS_EXERCISE}?$ARG_STATISTICS_EXERCISE_ID=$exerciseId"
 }
@@ -211,13 +225,99 @@ private fun reportDetailRoute(period: ReportPeriod): String {
 }
 
 @Composable
+private fun ProgressDestination(
+    navController: NavHostController,
+    factory: WeightViewModelFactory,
+    dateProvider: DateProvider,
+    entry: NavBackStackEntry
+) {
+    ProgressScreen(
+        journal = {
+            val viewModel: HistoryViewModel = viewModel(factory = factory)
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val deleted by entry.savedStateHandle
+                .getStateFlow(KEY_WORKOUT_DELETED, false)
+                .collectAsStateWithLifecycle()
+            LaunchedEffect(deleted) {
+                if (deleted) {
+                    viewModel.showWorkoutDeleted()
+                    entry.savedStateHandle[KEY_WORKOUT_DELETED] = false
+                }
+            }
+            HistoryScreen(
+                state = state,
+                today = dateProvider.today(),
+                onAdd = viewModel::openNew,
+                onEdit = viewModel::openEditor,
+                onDelete = viewModel::openDelete,
+                onEditorDateChange = viewModel::onEditorDateChange,
+                onEditorWeightChange = viewModel::onEditorWeightChange,
+                onSave = viewModel::saveEditor,
+                onDismissEditor = viewModel::dismissEditor,
+                onDeleteRequest = viewModel::requestDelete,
+                onDeleteDismiss = viewModel::dismissDelete,
+                onDeleteConfirm = viewModel::confirmDelete,
+                onMessageConsumed = viewModel::consumeMessage,
+                onOpenImport = {
+                    val navigation = AppNavigation.openWorkoutImport(navController.currentDestination?.route)
+                    if (navigation.shouldPush) {
+                        navController.navigateInternal(AppRoutes.WORKOUT_IMPORT)
+                    }
+                },
+                onFilterSelected = viewModel::onFilterSelected,
+                onIncludeAbandoned = viewModel::onIncludeAbandoned,
+                onOpenWorkout = { id ->
+                    navController.navigate(workoutDetailRoute(id)) {
+                        launchSingleTop = true
+                    }
+                },
+                onRequestDeleteWorkout = viewModel::requestDeleteWorkout,
+                onDismissDeleteWorkout = viewModel::dismissDeleteWorkout,
+                onConfirmDeleteWorkout = viewModel::confirmDeleteWorkout,
+                embedded = true
+            )
+        },
+        statistics = {
+            val viewModel = statisticsViewModel(navController, factory, entry)
+            val state by viewModel.uiState.collectAsStateWithLifecycle()
+            StatisticsScreen(
+                state = state,
+                onBack = { navController.popBackStack() },
+                onRangeSelected = viewModel::onRangeSelected,
+                onDismissLocked = viewModel::consumeLockedFeature,
+                onOpenMuscleInsights = {
+                    val muscle = state.muscleInsights.featuredMuscle
+                        ?: app.mymusclemap.domain.exercise.MuscleGroup.CHEST
+                    navController.navigate(
+                        muscleInsightsRoute(
+                            muscle,
+                            app.mymusclemap.domain.muscleinsights.MuscleInsightsPeriod.fromStatistics(state.range)
+                        )
+                    ) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenExercises = {
+                    navController.navigateInternal(AppRoutes.STATISTICS_EXERCISES)
+                },
+                onOpenExercise = { id ->
+                    navController.navigateInternal(statisticsExerciseRoute(id))
+                },
+                onOpenReports = { navController.navigateInternal(AppRoutes.REPORTS_GRAPH) },
+                embedded = true
+            )
+        }
+    )
+}
+
+@Composable
 private fun statisticsViewModel(
     navController: NavHostController,
     factory: WeightViewModelFactory,
     entry: NavBackStackEntry
 ): StatisticsViewModel {
     val parent = remember(entry) {
-        navController.getBackStackEntry(AppRoutes.STATISTICS_GRAPH)
+        navController.getBackStackEntry(AppRoutes.PROGRESS)
     }
     return viewModel(parent, factory = factory)
 }
@@ -490,8 +590,8 @@ fun WeightTrackerNavHost(
                     hasActiveSession = hubState.activeSession != null,
                     onOverview = { navController.navigateRoot(AppRoutes.OVERVIEW) },
                     onLibrary = { navController.navigateRoot(AppRoutes.LIBRARY) },
-                    onStatistics = { navController.navigateRoot(AppRoutes.STATISTICS_GRAPH) },
-                    onJournal = { navController.navigateRoot(AppRoutes.JOURNAL) },
+                    onPlan = { navController.navigateRoot(AppRoutes.PLAN) },
+                    onProgress = { navController.navigateRoot(AppRoutes.PROGRESS) },
                     onWorkoutAction = onPrimaryWorkoutClick,
                     onWorkoutActionBounds = { bounds ->
                         if (bounds != workoutActionBounds) {
@@ -664,50 +764,6 @@ fun WeightTrackerNavHost(
                     navController.navigateInternal(AppRoutes.WEIGHT_DETAILS)
                 }
             }
-            composable(AppRoutes.JOURNAL) { entry ->
-                val viewModel: HistoryViewModel = viewModel(factory = factory)
-                val state by viewModel.uiState.collectAsStateWithLifecycle()
-                val deleted by entry.savedStateHandle
-                    .getStateFlow(KEY_WORKOUT_DELETED, false)
-                    .collectAsStateWithLifecycle()
-                LaunchedEffect(deleted) {
-                    if (deleted) {
-                        viewModel.showWorkoutDeleted()
-                        entry.savedStateHandle[KEY_WORKOUT_DELETED] = false
-                    }
-                }
-                HistoryScreen(
-                    state = state,
-                    today = dateProvider.today(),
-                    onAdd = viewModel::openNew,
-                    onEdit = viewModel::openEditor,
-                    onDelete = viewModel::openDelete,
-                    onEditorDateChange = viewModel::onEditorDateChange,
-                    onEditorWeightChange = viewModel::onEditorWeightChange,
-                    onSave = viewModel::saveEditor,
-                    onDismissEditor = viewModel::dismissEditor,
-                    onDeleteRequest = viewModel::requestDelete,
-                    onDeleteDismiss = viewModel::dismissDelete,
-                    onDeleteConfirm = viewModel::confirmDelete,
-                    onMessageConsumed = viewModel::consumeMessage,
-                    onOpenImport = {
-                        val navigation = AppNavigation.openWorkoutImport(currentRoute)
-                        if (navigation.shouldPush) {
-                            navController.navigateInternal(AppRoutes.WORKOUT_IMPORT)
-                        }
-                    },
-                    onFilterSelected = viewModel::onFilterSelected,
-                    onIncludeAbandoned = viewModel::onIncludeAbandoned,
-                    onOpenWorkout = { id ->
-                        navController.navigate(workoutDetailRoute(id)) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onRequestDeleteWorkout = viewModel::requestDeleteWorkout,
-                    onDismissDeleteWorkout = viewModel::dismissDeleteWorkout,
-                    onConfirmDeleteWorkout = viewModel::confirmDeleteWorkout
-                )
-            }
             composable(AppRoutes.WORKOUT_IMPORT) {
                 val viewModel: WorkoutImportViewModel = viewModel(factory = factory)
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -731,7 +787,9 @@ fun WeightTrackerNavHost(
                     onDismissConfirm = viewModel::onDismissConfirm,
                     onConfirmImport = viewModel::onConfirmImport,
                     onViewJournal = {
-                        navController.popBackStack(AppRoutes.JOURNAL, false)
+                        if (!navController.popBackStack(AppRoutes.PROGRESS_HOME, false)) {
+                            navController.navigateRoot(AppRoutes.PROGRESS)
+                        }
                     }
                 )
             }
@@ -961,36 +1019,16 @@ fun WeightTrackerNavHost(
                 )
             }
             navigation(
-                route = AppRoutes.STATISTICS_GRAPH,
-                startDestination = AppRoutes.STATISTICS
+                route = AppRoutes.PROGRESS,
+                startDestination = AppRoutes.PROGRESS_HOME
             ) {
-                composable(AppRoutes.STATISTICS) { entry ->
-                    val viewModel = statisticsViewModel(navController, factory, entry)
-                    val state by viewModel.uiState.collectAsStateWithLifecycle()
-                    StatisticsScreen(
-                        state = state,
-                        onBack = { navController.popBackStack() },
-                        onRangeSelected = viewModel::onRangeSelected,
-                        onDismissLocked = viewModel::consumeLockedFeature,
-                        onOpenMuscleInsights = {
-                            val muscle = state.muscleInsights.featuredMuscle
-                                ?: app.mymusclemap.domain.exercise.MuscleGroup.CHEST
-                            navController.navigate(
-                                muscleInsightsRoute(
-                                    muscle,
-                                    app.mymusclemap.domain.muscleinsights.MuscleInsightsPeriod.fromStatistics(state.range)
-                                )
-                            ) {
-                                launchSingleTop = true
-                            }
-                        },
-                        onOpenExercises = {
-                            navController.navigateInternal(AppRoutes.STATISTICS_EXERCISES)
-                        },
-                        onOpenExercise = { id ->
-                            navController.navigateInternal(statisticsExerciseRoute(id))
-                        },
-                        onOpenReports = { navController.navigateInternal(AppRoutes.REPORTS_GRAPH) }
+                composable(AppRoutes.PROGRESS_HOME) { entry ->
+                    BackHandler { navController.navigateRoot(AppRoutes.OVERVIEW) }
+                    ProgressDestination(
+                        navController = navController,
+                        factory = factory,
+                        dateProvider = dateProvider,
+                        entry = entry
                     )
                 }
                 composable(
@@ -1298,7 +1336,104 @@ fun WeightTrackerNavHost(
                             savedStateHandle = entry.savedStateHandle,
                             embedded = true
                         )
+                    },
+                )
+            }
+            composable(AppRoutes.PLAN) {
+                BackHandler { navController.navigateRoot(AppRoutes.OVERVIEW) }
+                PlanScreen(
+                    calendar = {
+                        PlanCalendarDestination(
+                            factory = factory,
+                            onOpenSession = { sessionId ->
+                                navController.navigate(workoutDetailRoute(sessionId))
+                            },
+                            onSessionStarted = { sessionId ->
+                                navController.openActiveWorkout(sessionId)
+                            }
+                        )
+                    },
+                    schedules = {
+                        val scheduleViewModel: ScheduleListViewModel = viewModel(factory = factory)
+                        val scheduleState by scheduleViewModel.uiState.collectAsStateWithLifecycle()
+                        LaunchedEffect(scheduleState.message) {
+                            val created = scheduleState.message as? ScheduleMessage.Created
+                                ?: return@LaunchedEffect
+                            scheduleViewModel.consumeMessage()
+                            navController.navigate(scheduleEditorRoute(created.id)) {
+                                launchSingleTop = true
+                            }
+                        }
+                        ScheduleListScreen(
+                            state = scheduleState,
+                            onCreate = scheduleViewModel::startCreate,
+                            onRename = scheduleViewModel::startRename,
+                            onDuplicate = scheduleViewModel::duplicate,
+                            onRequestDelete = scheduleViewModel::requestDelete,
+                            onDismissEditor = scheduleViewModel::dismissEditor,
+                            onSubmitName = scheduleViewModel::submitName,
+                            onDismissDelete = scheduleViewModel::dismissDelete,
+                            onConfirmDelete = scheduleViewModel::confirmDelete,
+                            onMessageConsumed = scheduleViewModel::consumeMessage,
+                            onOpen = { item ->
+                                navController.navigate(scheduleEditorRoute(item.id)) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onActivate = scheduleViewModel::startActivation,
+                            onActivationStart = scheduleViewModel::onActivationStart,
+                            onActivationEnd = scheduleViewModel::onActivationEnd,
+                            onActivationNoEnd = scheduleViewModel::onActivationNoEnd,
+                            onConfirmActivation = scheduleViewModel::confirmActivation,
+                            onDismissActivation = scheduleViewModel::dismissActivation,
+                            onRequestDeactivate = scheduleViewModel::requestDeactivate,
+                            onConfirmDeactivate = scheduleViewModel::confirmDeactivate,
+                            onDismissDeactivate = scheduleViewModel::dismissDeactivate,
+                            embedded = true
+                        )
                     }
+                )
+            }
+            composable(
+                route = AppRoutes.SCHEDULE_EDITOR_PATTERN,
+                arguments = listOf(
+                    navArgument(ARG_SCHEDULE_ID) {
+                        type = NavType.LongType
+                        defaultValue = -1L
+                    }
+                )
+            ) {
+                val editorViewModel: ScheduleCycleEditorViewModel = viewModel(factory = factory)
+                val editorState by editorViewModel.uiState.collectAsStateWithLifecycle()
+                LaunchedEffect(editorState.close) {
+                    if (editorState.close) {
+                        navController.popBackStack()
+                    }
+                }
+                ScheduleCycleEditorScreen(
+                    state = editorState,
+                    onNameChange = editorViewModel::onNameChange,
+                    onMode = editorViewModel::selectMode,
+                    onStepLength = editorViewModel::stepLength,
+                    onShowWeekB = editorViewModel::showWeekB,
+                    onCopyWeek = editorViewModel::copyWeekAToB,
+                    onAdd = editorViewModel::startAdd,
+                    onRemove = editorViewModel::remove,
+                    onReplace = editorViewModel::startReplace,
+                    onMove = editorViewModel::move,
+                    onMoveDay = editorViewModel::moveDay,
+                    onPickTemplate = editorViewModel::pickTemplate,
+                    onDismissPicker = editorViewModel::dismissPicker,
+                    onSave = editorViewModel::save,
+                    onBack = editorViewModel::requestClose,
+                    onConfirmLeave = editorViewModel::confirmLeave,
+                    onDismissLeave = editorViewModel::dismissLeave,
+                    onConfirmTruncate = editorViewModel::confirmTruncate,
+                    onDismissTruncate = editorViewModel::dismissTruncate,
+                    onConfirmWeekReplace = editorViewModel::confirmWeekReplace,
+                    onDismissWeekReplace = editorViewModel::dismissWeekReplace,
+                    onDismissGeometry = editorViewModel::dismissGeometry,
+                    onMessageConsumed = editorViewModel::consumeMessage
                 )
             }
             composable(AppRoutes.EXERCISES) { entry ->
@@ -1607,10 +1742,10 @@ fun WeightTrackerNavHost(
                     onConfirmDeleteWorkout = viewModel::confirmDeleteWorkout,
                     onDeleted = {
                         runCatching {
-                            navController.getBackStackEntry(AppRoutes.JOURNAL)
+                            navController.getBackStackEntry(AppRoutes.PROGRESS_HOME)
                                 .savedStateHandle[KEY_WORKOUT_DELETED] = true
                         }
-                        if (!navController.popBackStack(AppRoutes.JOURNAL, false)) {
+                        if (!navController.popBackStack(AppRoutes.PROGRESS_HOME, false)) {
                             navController.popBackStack()
                         }
                     },
@@ -1680,10 +1815,18 @@ fun WeightTrackerNavHost(
                     navController.navigateInternal(templateEditorRoute(null))
                 }
             },
-            todayPlanned = hubState.todayPlanned,
-            todayInProgress = hubState.todayInProgress,
+            todayPlanned = emptyList(),
+            todayInProgress = emptyList(),
             onStartScheduled = workoutHubViewModel::startScheduled,
             onContinueScheduled = workoutHubViewModel::continueScheduled,
+            resumeAvailable = hubState.activeSession != null,
+            onResume = workoutHubViewModel::resumeActive,
+            occurrences = hubState.quickStarts,
+            onStartOccurrence = workoutHubViewModel::startQuick,
+            onOpenPlan = {
+                workoutHubViewModel.dismissPicker()
+                navController.navigateRoot(AppRoutes.PLAN)
+            },
             lockedTemplates = hubState.lockedTemplates,
             onExplorePro = {
                 workoutHubViewModel.dismissPicker()
@@ -2312,7 +2455,7 @@ private fun TemplateListDestination(
 internal fun NavHostController.navigateRoot(route: String) {
     if (route == AppRoutes.OVERVIEW) {
         if (AppNavigation.canonicalRoute(currentDestination?.route) != AppRoutes.OVERVIEW) {
-            if (!popBackStack(AppRoutes.OVERVIEW, false)) {
+            if (!popBackStack(AppRoutes.OVERVIEW, inclusive = false, saveState = true)) {
                 navigate(AppRoutes.OVERVIEW) {
                     launchSingleTop = true
                 }

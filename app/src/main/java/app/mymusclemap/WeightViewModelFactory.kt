@@ -21,6 +21,11 @@ import app.mymusclemap.data.repository.FreeAccessRepository
 import app.mymusclemap.data.repository.FirstRunCoordinator
 import app.mymusclemap.data.repository.OnboardingRepository
 import app.mymusclemap.data.repository.ProgressPhotoRepository
+import app.mymusclemap.data.repository.PlanCalendarReadings
+import app.mymusclemap.data.repository.ScheduleOccurrenceEdits
+import app.mymusclemap.data.repository.SchedulingRepository
+import app.mymusclemap.data.repository.ScheduleActivationStore
+import app.mymusclemap.data.repository.ScheduleCatalogStore
 import app.mymusclemap.data.repository.ScheduledWorkoutRepository
 import app.mymusclemap.data.repository.TargetWeightGoalRepository
 import app.mymusclemap.data.repository.WeightRepository
@@ -46,6 +51,11 @@ import app.mymusclemap.ui.exercises.labelRes
 import app.mymusclemap.ui.history.HistoryViewModel
 import app.mymusclemap.ui.history.WorkoutDetailViewModel
 import app.mymusclemap.ui.onboarding.OnboardingGuideViewModel
+import app.mymusclemap.data.repository.ScheduleCycleStore
+import app.mymusclemap.ui.plan.PlanCalendarViewModel
+import app.mymusclemap.ui.plan.PlanTemplateChoice
+import app.mymusclemap.ui.plan.ScheduleCycleEditorViewModel
+import app.mymusclemap.ui.plan.ScheduleListViewModel
 import app.mymusclemap.ui.onboarding.OnboardingViewModel
 import app.mymusclemap.ui.progress.ProgressPhotosViewModel
 import app.mymusclemap.ui.reports.ReportsViewModel
@@ -104,7 +114,14 @@ class WeightViewModelFactory(
     private val initialUnitSystem: UnitSystem = UnitSystem.METRIC,
     private val persistUnitSystem: suspend (UnitSystem) -> Unit = {},
     private val initialBodyModel: MuscleMapBodyModel = MuscleMapBodyModel.MALE,
-    private val persistBodyModel: suspend (MuscleMapBodyModel) -> Unit = {}
+    private val persistBodyModel: suspend (MuscleMapBodyModel) -> Unit = {},
+    private val scheduleCatalog: ScheduleCatalogStore? = null,
+    private val scheduleCycles: ScheduleCycleStore? = null,
+    private val scheduleActivations: ScheduleActivationStore? = null,
+    private val planCalendar: PlanCalendarReadings? = null,
+    private val planEdits: ScheduleOccurrenceEdits? = null,
+    private val planTemplates: Flow<List<PlanTemplateChoice>> = flowOf(emptyList()),
+    private val scheduling: SchedulingRepository? = null
 ) : ViewModelProvider.Factory {
     private val accessDecisions = freeAccessRepository?.decisions()
         ?: flowOf(app.mymusclemap.domain.entitlement.FreeAccessLogic.unknown())
@@ -122,7 +139,8 @@ class WeightViewModelFactory(
                     onboardingRepository,
                     featureEntitlements,
                     weeklyGoalRepository,
-                    unitSystem = unitSystem
+                    unitSystem = unitSystem,
+                    planCalendar = planCalendar
                 )
             }
             modelClass.isAssignableFrom(WeightDetailsViewModel::class.java) -> {
@@ -153,7 +171,9 @@ class WeightViewModelFactory(
                     scheduledWorkoutRepository,
                     dateProvider,
                     featureEntitlements,
-                    accessDecisions
+                    accessDecisions,
+                    scheduling = scheduling,
+                    occurrenceEdits = planEdits ?: app.mymusclemap.data.repository.IdleScheduleOccurrenceEdits
                 )
             }
             modelClass.isAssignableFrom(SettingsViewModel::class.java) -> {
@@ -324,6 +344,32 @@ class WeightViewModelFactory(
                     access = checkNotNull(freeAccessRepository),
                     priorProGrantEnded = priorProGrantEnded,
                     entitlementChanges = entitlementChanges
+                )
+            }
+            modelClass.isAssignableFrom(PlanCalendarViewModel::class.java) -> {
+                PlanCalendarViewModel(
+                    readings = planCalendar ?: app.mymusclemap.data.repository.IdlePlanCalendarReadings,
+                    dates = dateProvider,
+                    entitlements = featureEntitlements,
+                    edits = planEdits ?: app.mymusclemap.data.repository.IdleScheduleOccurrenceEdits,
+                    templates = planTemplates,
+                    sessions = workoutSessionRepository
+                )
+            }
+            modelClass.isAssignableFrom(ScheduleListViewModel::class.java) -> {
+                ScheduleListViewModel(
+                    store = checkNotNull(scheduleCatalog),
+                    activations = scheduleActivations ?: app.mymusclemap.ui.plan.IdleScheduleActivations,
+                    entitlements = featureEntitlements,
+                    dates = dateProvider
+                )
+            }
+            modelClass.isAssignableFrom(ScheduleCycleEditorViewModel::class.java) -> {
+                val handle = extras.createSavedStateHandle()
+                ScheduleCycleEditorViewModel(
+                    scheduleId = handle.get<Long>("scheduleId") ?: -1L,
+                    store = checkNotNull(scheduleCycles),
+                    entitlements = featureEntitlements
                 )
             }
             else -> throw IllegalArgumentException("Unknown ViewModel: ${modelClass.name}")

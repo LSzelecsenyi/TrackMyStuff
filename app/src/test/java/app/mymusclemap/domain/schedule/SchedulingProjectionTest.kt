@@ -79,7 +79,8 @@ class SchedulingProjectionTest {
             stored = listOf(recurring(day = wednesday, cancelledAt = 50L))
         )
 
-        assertTrue(result.isEmpty())
+        assertEquals(1, result.size)
+        assertTrue(result.single().skipped)
     }
 
     @Test

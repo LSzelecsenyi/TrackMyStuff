@@ -65,6 +65,8 @@ import app.mymusclemap.data.repository.OnboardingRepository
 import app.mymusclemap.data.repository.ProgressPhotoRepository
 import java.io.File
 import app.mymusclemap.data.repository.ScheduledWorkoutRepository
+import app.mymusclemap.data.repository.SchedulingEntitlementReconciler
+import app.mymusclemap.data.repository.PlanCalendarRepository
 import app.mymusclemap.data.repository.SchedulingRepository
 import app.mymusclemap.data.repository.TargetWeightGoalRepository
 import app.mymusclemap.data.repository.WeightRepository
@@ -98,6 +100,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -105,6 +108,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 class AppContainer(
@@ -173,6 +177,10 @@ class AppContainer(
         clock = clock
     )
     val schedulingRepository = SchedulingRepository(database.schedulingDao())
+    val planCalendarRepository = PlanCalendarRepository(
+        schedulingRepository,
+        database.workoutSessionDao()
+    )
     val targetWeightGoalRepository = TargetWeightGoalRepository(
         dao = database.targetWeightGoalDao(),
         clock = clock,
@@ -261,6 +269,7 @@ class AppContainer(
     val founderProgramAvailability = FounderProgramAvailabilitySelection.availability
     val founderProgramStore = FounderProgramStore(appContext, accountUserId)
     private val entitlementRevision = MutableStateFlow(0)
+    private val subscriptionRefreshFinished = AtomicBoolean(false)
     val entitlementRevisions: kotlinx.coroutines.flow.StateFlow<Int> get() = entitlementRevision
     private val founderAuthorityRefresh = Mutex()
     private val founderCacheScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -405,6 +414,13 @@ class AppContainer(
         adjustSources = EntitlementOverrideSelection::adjust,
         applyEffective = debugEntitlementGate::apply
     )
+    private val schedulingEntitlementReconciler = SchedulingEntitlementReconciler(
+        database = database,
+        clock = clock,
+        sources = { entitlementComposer.sources() },
+        subscriptionEvidence = { currentSubscriptionEvidence() },
+        continuity = { currentContinuityHistory() }
+    )
     init {
         proDiscovery.coverage = {
             val withoutTrial = EntitlementOverrideSelection.adjust(
@@ -432,6 +448,29 @@ class AppContainer(
     val featureEntitlements: FeatureEntitlements = PolicyBackedEntitlements(
         policySource = { entitlementComposer.policy() },
         revisions = entitlementRevision
+    )
+    val scheduleCycleRepository = app.mymusclemap.data.repository.ScheduleCycleRepository(
+        database = database,
+        clock = clock,
+        dates = dateProvider,
+        entitlements = featureEntitlements
+    )
+    val scheduleActivationRepository = app.mymusclemap.data.repository.ScheduleActivationRepository(
+        database = database,
+        clock = clock,
+        dates = dateProvider,
+        entitlements = featureEntitlements
+    )
+    val scheduleCatalogRepository = app.mymusclemap.data.repository.ScheduleCatalogRepository(
+        database = database,
+        clock = clock,
+        entitlements = featureEntitlements
+    )
+    val scheduleOccurrenceRepository = app.mymusclemap.data.repository.ScheduleOccurrenceRepository(
+        database = database,
+        clock = clock,
+        dates = dateProvider,
+        entitlements = featureEntitlements
     )
     val freeAccessRepository = FreeAccessRepository(
         dao = database.freeAccessDao(),
@@ -484,9 +523,13 @@ class AppContainer(
         afterBackupRestore.set {
             freeAccessRepository.refresh(legacyRestoreWithoutSelection = true)
             systemCatalogReconciler.reconcile()
+            schedulingEntitlementReconciler.reconcile()
         }
         founderCacheScope.launch {
-            entitlementRevision.collect { freeAccessRepository.refresh() }
+            entitlementRevision.collect {
+                freeAccessRepository.refresh()
+                schedulingEntitlementReconciler.reconcile()
+            }
         }
         founderCacheScope.launch {
             kotlinx.coroutines.flow.combine(
@@ -540,6 +583,7 @@ class AppContainer(
                     billing.onForegroundSample(sample.instant)
                 }
                 clockArmed = true
+                schedulingEntitlementReconciler.reconcile()
             }
         }
     }
@@ -976,6 +1020,66 @@ class AppContainer(
         billingEntitlementReady.set(true)
         freeAccessRepository.refresh()
         billing.refresh()
+        subscriptionRefreshFinished.set(true)
+        schedulingEntitlementReconciler.reconcile()
+    }
+
+    private fun currentSubscriptionEvidence(): app.mymusclemap.domain.schedule.SubscriptionReconciliationEvidence {
+        val snapshot = verifiedSubscriptions.snapshot()
+        return app.mymusclemap.domain.schedule.SubscriptionReconciliationEvidence(
+            hasSnapshot = snapshot != null,
+            paidUntil = snapshot?.expiresAt,
+            entitled = snapshot?.entitled == true,
+            refreshFinished = subscriptionRefreshFinished.get(),
+            acceptedThisProcess = verifiedSubscriptions.acceptedVerificationThisProcess()
+        )
+    }
+
+    private fun currentContinuityHistory(): app.mymusclemap.domain.schedule.ProContinuityHistory {
+        val snapshot = verifiedSubscriptions.snapshot()
+        val other = mutableListOf<app.mymusclemap.domain.schedule.VerifiedCoverageInterval>()
+        val openEnded = mutableListOf<app.mymusclemap.domain.schedule.OpenEndedCoverage>()
+        val founder = founderEntitlementCache.current().trusted(clock.instant())
+        val grantedAt = founder.founderGrantedAt
+        if (founder.founderLifetime && grantedAt != null) {
+            openEnded += app.mymusclemap.domain.schedule.OpenEndedCoverage(grantedAt)
+        } else if (founder.temporaryFounderPro && grantedAt != null && founder.founderProExpiresAt == null) {
+            openEnded += app.mymusclemap.domain.schedule.OpenEndedCoverage(grantedAt)
+        } else if (grantedAt != null && founder.founderProExpiresAt != null &&
+            founder.founderProExpiresAt.isAfter(grantedAt)
+        ) {
+            other += app.mymusclemap.domain.schedule.VerifiedCoverageInterval(
+                grantedAt,
+                founder.founderProExpiresAt
+            )
+        }
+        val trial = proDiscovery.persistedTrial()
+        val trialStart = trial.activatedAt
+        val trialEnd = trial.expiresAt
+        if (trialStart != null && trialEnd != null && trialEnd.isAfter(trialStart)) {
+            other += app.mymusclemap.domain.schedule.VerifiedCoverageInterval(trialStart, trialEnd)
+        }
+        val welcome = welcomeBack.storedGrant()
+        val welcomeStart = welcome.activatedAt
+        val welcomeEnd = welcome.expiresAt
+        if (welcomeStart != null && welcomeEnd != null && welcomeEnd.isAfter(welcomeStart)) {
+            other += app.mymusclemap.domain.schedule.VerifiedCoverageInterval(welcomeStart, welcomeEnd)
+        }
+        val now = clock.instant()
+        val sources = entitlementComposer.sources()
+        val founderProStillActive = founder.founderProExpiresAt?.let(now::isBefore) == true
+        val unproven = (founder.founderLifetime || sources.founderLifetime.active) && grantedAt == null ||
+            founder.temporaryFounderPro && founder.founderProExpiresAt == null && grantedAt == null ||
+            founderProStillActive && grantedAt == null && !founder.founderLifetime ||
+            trialEnd != null && now.isBefore(trialEnd) && trialStart == null ||
+            welcomeEnd != null && now.isBefore(welcomeEnd) && welcomeStart == null
+        return app.mymusclemap.domain.schedule.ProContinuityHistory(
+            subscriptionIntervals = if (snapshot?.coverageKnown == true) snapshot.coverage else emptyList(),
+            subscriptionHistoryKnown = snapshot?.coverageKnown == true,
+            otherIntervals = other,
+            openEnded = openEnded,
+            unprovenActiveCoverage = unproven
+        )
     }
 
     /**
@@ -1089,7 +1193,16 @@ class AppContainer(
             ),
         persistUnitSystem = { unitSystems.write(it) },
         initialBodyModel = bodyModels.storedOrNull() ?: app.mymusclemap.domain.musclemap.MuscleMapBodyModel.MALE,
-        persistBodyModel = { bodyModels.write(it) }
+        persistBodyModel = { bodyModels.write(it) },
+        scheduleCatalog = scheduleCatalogRepository,
+        scheduleCycles = scheduleCycleRepository,
+        scheduleActivations = scheduleActivationRepository,
+        planCalendar = planCalendarRepository,
+        planEdits = scheduleOccurrenceRepository,
+        scheduling = schedulingRepository,
+        planTemplates = database.workoutTemplateDao().observeActive().map { rows ->
+            rows.map { app.mymusclemap.ui.plan.PlanTemplateChoice(it.id, it.name) }
+        }
     )
 }
 

@@ -32,9 +32,14 @@ import app.mymusclemap.domain.workout.TemplateDraft
 import app.mymusclemap.domain.workout.TemplateExerciseDraft
 import app.mymusclemap.domain.workout.TemplateSaveResult
 import app.mymusclemap.domain.workout.UnscheduleWorkoutResult
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -132,6 +137,90 @@ class ScheduledWorkoutRepositoryRoomTest {
         assertTrue(scheduled.schedule(templateId, today) is ScheduleWorkoutResult.Scheduled)
         assertEquals(ScheduleWorkoutResult.Duplicate, scheduled.schedule(templateId, today))
         assertEquals(1, scheduled.observeOnDate(today).first().size)
+    }
+
+    @Test
+    fun givenSuspendedOrCancelledManualWhenScheduledAgainThenTheNewEntryIsKept() = runTest {
+        val templateId = savePush("Push A")
+        val suspendedId = (scheduled.schedule(templateId, today) as ScheduleWorkoutResult.Scheduled).id
+        val suspended = database.scheduledWorkoutDao().getEntity(suspendedId)!!
+        database.scheduledWorkoutDao().update(suspended.copy(entitlementSuspendedOn = today.toString()))
+        val cancelledDay = today.plusDays(1)
+        val cancelledId = (scheduled.schedule(templateId, cancelledDay) as ScheduleWorkoutResult.Scheduled).id
+        assertEquals(UnscheduleWorkoutResult.Removed, scheduled.unschedule(cancelledId))
+
+        val replacement = scheduled.schedule(templateId, today) as ScheduleWorkoutResult.Scheduled
+        val afterCancel = scheduled.schedule(templateId, cancelledDay) as ScheduleWorkoutResult.Scheduled
+        assertTrue(replacement.id != suspendedId)
+        assertTrue(afterCancel.id != cancelledId)
+        assertEquals(ScheduleWorkoutResult.Duplicate, scheduled.schedule(templateId, today))
+
+        val kept = database.scheduledWorkoutDao().getEntity(suspendedId)!!
+        val created = database.scheduledWorkoutDao().getEntity(replacement.id)!!
+        assertEquals(today.toString(), kept.entitlementSuspendedOn)
+        assertNull(kept.cancelledAt)
+        assertNull(created.entitlementSuspendedOn)
+        assertNull(created.cancelledAt)
+        assertEquals(today.toString(), kept.scheduledDate)
+        assertEquals(today.toString(), created.scheduledDate)
+
+        val elsewhere = today.plusDays(4)
+        val parked = (scheduled.schedule(templateId, elsewhere) as ScheduleWorkoutResult.Scheduled).id
+        val parkedRow = database.scheduledWorkoutDao().getEntity(parked)!!
+        database.scheduledWorkoutDao().update(parkedRow.copy(entitlementSuspendedOn = elsewhere.toString()))
+        assertEquals(RescheduleWorkoutResult.Moved, scheduled.reschedule(replacement.id, elsewhere))
+        assertEquals(elsewhere.toString(), database.scheduledWorkoutDao().getEntity(parked)!!.entitlementSuspendedOn)
+        assertEquals(elsewhere.toString(), database.scheduledWorkoutDao().getEntity(replacement.id)!!.scheduledDate)
+        assertNull(database.scheduledWorkoutDao().getEntity(replacement.id)!!.entitlementSuspendedOn)
+    }
+
+    @Test
+    fun aSuspendedManualCannotStartAndTheReplacementLinksItsOwnSession() = runTest {
+        val templateId = savePush("Push A")
+        val suspendedId = (scheduled.schedule(templateId, today) as ScheduleWorkoutResult.Scheduled).id
+        val suspended = database.scheduledWorkoutDao().getEntity(suspendedId)!!
+        database.scheduledWorkoutDao().update(suspended.copy(entitlementSuspendedOn = today.toString()))
+        val replacement = scheduled.schedule(templateId, today) as ScheduleWorkoutResult.Scheduled
+        assertEquals(StartWorkoutResult.ScheduleSuspended, sessions.start(templateId, suspendedId))
+        val started = sessions.start(templateId, replacement.id) as StartWorkoutResult.Started
+        val reread = WorkoutSessionRepository(
+            database.workoutSessionDao(),
+            database.workoutTemplateDao(),
+            database.exerciseDao(),
+            WeightRepository(database.weightMeasurementDao(), clock),
+            clock,
+            FixedDateProvider(today)
+        )
+        assertEquals(replacement.id, reread.observeInProgress().first()!!.session.scheduledWorkoutId)
+        assertEquals(replacement.id, sessions.getAggregate(started.sessionId)!!.session.scheduledWorkoutId)
+        assertEquals(StartWorkoutResult.AlreadyActive, sessions.start(templateId, replacement.id))
+        assertEquals(FinishWorkoutResult.Finished, sessions.finish(started.sessionId, skipRemaining = true))
+        assertEquals(StartWorkoutResult.ScheduleAlreadyStarted, sessions.start(templateId, replacement.id))
+        val completed = scheduled.getById(replacement.id)!!
+        assertEquals(replacement.id, completed.id)
+        assertEquals(ScheduledWorkoutStatus.COMPLETED, completed.status)
+        assertEquals(today.toString(), database.scheduledWorkoutDao().getEntity(suspendedId)!!.entitlementSuspendedOn)
+    }
+
+    @Test
+    fun concurrentStartsOfOneScheduledWorkoutCreateOneSession() = runTest {
+        val templateId = savePush("Push A")
+        val scheduleId = (scheduled.schedule(templateId, today) as ScheduleWorkoutResult.Scheduled).id
+        val gate = CountDownLatch(1)
+        val done = CountDownLatch(2)
+        val results = ConcurrentLinkedQueue<StartWorkoutResult>()
+        repeat(2) {
+            thread {
+                gate.await()
+                runBlocking { results.add(sessions.start(templateId, scheduleId)) }
+                done.countDown()
+            }
+        }
+        gate.countDown()
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        assertEquals(1, results.count { it is StartWorkoutResult.Started })
+        assertEquals(1, results.size - results.count { it is StartWorkoutResult.Started })
+        assertEquals(scheduleId, sessions.observeInProgress().first()!!.session.scheduledWorkoutId)
     }
 
     @Test

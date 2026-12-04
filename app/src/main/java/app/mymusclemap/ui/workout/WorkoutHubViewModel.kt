@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.mymusclemap.R
 import app.mymusclemap.data.repository.ExerciseRepository
+import app.mymusclemap.data.repository.IdleScheduleOccurrenceEdits
+import app.mymusclemap.data.repository.ScheduleOccurrenceEdits
 import app.mymusclemap.data.repository.ScheduledWorkoutRepository
+import app.mymusclemap.data.repository.SchedulingRepository
 import app.mymusclemap.data.repository.WorkoutSessionRepository
 import app.mymusclemap.data.repository.WorkoutTemplateRepository
 import app.mymusclemap.domain.DateProvider
@@ -15,7 +18,13 @@ import app.mymusclemap.domain.entitlement.FreeAccessLogic
 import app.mymusclemap.domain.entitlement.OpenFeatureEntitlements
 import app.mymusclemap.domain.entitlement.WorkoutPlanAccess
 import app.mymusclemap.domain.locale.LocalizedLabelOrder
+import app.mymusclemap.domain.schedule.OccurrenceEditResult
+import app.mymusclemap.domain.schedule.RecurringOccurrenceTarget
+import app.mymusclemap.domain.schedule.ScheduleQueryPurpose
+import app.mymusclemap.domain.schedule.SchedulingAccess
+import app.mymusclemap.domain.workout.QuickStartOccurrence
 import app.mymusclemap.domain.workout.StartWorkoutGrouping
+import app.mymusclemap.domain.workout.toQuickStartOrNull
 import app.mymusclemap.domain.workout.ActiveSessionSummary
 import app.mymusclemap.domain.workout.ScheduledWorkout
 import app.mymusclemap.domain.workout.StartWorkoutResult
@@ -29,6 +38,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -43,6 +53,7 @@ data class WorkoutHubUiState(
     val lockedTemplates: List<TemplateListItem> = emptyList(),
     val todayPlanned: List<ScheduledWorkout> = emptyList(),
     val todayInProgress: List<ScheduledWorkout> = emptyList(),
+    val quickStarts: List<QuickStartOccurrence> = emptyList(),
     val activeSession: ActiveSessionSummary? = null,
     val isStarting: Boolean = false,
     val message: WorkoutHubMessage? = null,
@@ -66,6 +77,7 @@ sealed interface WorkoutHubMessage {
     data object TemplateNotFound : WorkoutHubMessage
     data object WorkoutFinished : WorkoutHubMessage
     data object WorkoutAbandoned : WorkoutHubMessage
+    data object Unavailable : WorkoutHubMessage
 }
 
 sealed interface WorkoutPrimaryAction {
@@ -81,7 +93,9 @@ class WorkoutHubViewModel(
     scheduledWorkoutRepository: ScheduledWorkoutRepository,
     private val dateProvider: DateProvider,
     private val entitlements: FeatureEntitlements = OpenFeatureEntitlements,
-    accessDecisions: Flow<FreeAccessDecision> = flowOf(FreeAccessLogic.unknown())
+    accessDecisions: Flow<FreeAccessDecision> = flowOf(FreeAccessLogic.unknown()),
+    scheduling: SchedulingRepository? = null,
+    private val occurrenceEdits: ScheduleOccurrenceEdits = IdleScheduleOccurrenceEdits
 ) : ViewModel() {
     private val starting = MutableStateFlow(false)
     private val preparingStart = MutableStateFlow(false)
@@ -89,6 +103,7 @@ class WorkoutHubViewModel(
     private val startedSessionId = MutableStateFlow<Long?>(null)
     private val pickerOpen = MutableStateFlow(false)
     private val lockedFeature = MutableStateFlow<AppFeature?>(null)
+    private var inProgressWhenPickerOpened: Long? = null
 
     private data class Counts(
         val exercises: Int,
@@ -127,13 +142,14 @@ class WorkoutHubViewModel(
             sessionRepository.observeLatestCompleted(),
             dateProvider.observeToday().flatMapLatest { today ->
                 scheduledWorkoutRepository.observeOnDate(today)
-            }
-        ) { recent, todaySchedules ->
-            recent to todaySchedules
+            },
+            quickStarts(scheduling)
+        ) { recent, todaySchedules, starts ->
+            Triple(recent, todaySchedules, starts)
         }
     ) { counts, templatesAndAccess, active, extras, recentAndToday ->
         val (templates, decision) = templatesAndAccess
-        val (recent, todaySchedules) = recentAndToday
+        val (recent, todaySchedules, starts) = recentAndToday
         val grouped = StartWorkoutGrouping.group(
             orderedTemplates = LocalizedLabelOrder.sorted(
                 templates,
@@ -153,12 +169,13 @@ class WorkoutHubViewModel(
             lockedTemplates = grouped.locked,
             todayPlanned = grouped.todayPlanned,
             todayInProgress = grouped.todayInProgress,
+            quickStarts = starts,
             activeSession = active,
             isStarting = extras.isStarting,
             message = extras.currentMessage,
             startedSessionId = extras.started,
             recentCompleted = recent,
-            pickerVisible = extras.pickerVisible && active == null,
+            pickerVisible = extras.pickerVisible,
             lockedFeature = extras.lockedFeature
         )
     }.stateIn(
@@ -167,17 +184,32 @@ class WorkoutHubViewModel(
         initialValue = WorkoutHubUiState()
     )
 
-    fun onPrimaryWorkoutAction(): WorkoutPrimaryAction {
-        val active = uiState.value.activeSession
-        if (active != null) {
-            pickerOpen.value = false
-            return WorkoutPrimaryAction.Resume(active.session.id)
+    init {
+        viewModelScope.launch {
+            sessionRepository.observeInProgress().collect { summary ->
+                val id = summary?.session?.id
+                if (pickerOpen.value && inProgressWhenPickerOpened == null && id != null) {
+                    pickerOpen.value = false
+                }
+            }
         }
+    }
+
+    fun onPrimaryWorkoutAction(): WorkoutPrimaryAction {
         if (starting.value || preparingStart.value || pickerOpen.value) {
             return WorkoutPrimaryAction.Ignored
         }
+        inProgressWhenPickerOpened = uiState.value.activeSession?.session?.id
         pickerOpen.value = true
         return WorkoutPrimaryAction.ShowPicker
+    }
+
+    fun resumeActive() {
+        val sessionId = uiState.value.activeSession?.session?.id
+            ?: uiState.value.quickStarts.firstOrNull { it.inProgress }?.sessionId
+            ?: return
+        pickerOpen.value = false
+        startedSessionId.value = sessionId
     }
 
     fun dismissPicker() {
@@ -229,6 +261,59 @@ class WorkoutHubViewModel(
         requestStart(item.templateId ?: return, scheduledWorkoutId = item.id)
     }
 
+    fun startQuick(item: QuickStartOccurrence) {
+        if (uiState.value.activeSession != null) {
+            pickerOpen.value = false
+            message.value = WorkoutHubMessage.AlreadyActive
+            return
+        }
+        if (!pickerOpen.value || starting.value || preparingStart.value) {
+            return
+        }
+        if (item.inProgress) {
+            val sessionId = item.sessionId ?: return
+            pickerOpen.value = false
+            startedSessionId.value = sessionId
+            return
+        }
+        preparingStart.value = true
+        starting.value = true
+        viewModelScope.launch {
+            try {
+                if (uiState.value.activeSession != null) {
+                    pickerOpen.value = false
+                    message.value = WorkoutHubMessage.AlreadyActive
+                    return@launch
+                }
+                val prepared = if (item.manual) {
+                    val id = item.materializedId ?: return@launch
+                    occurrenceEdits.prepareManualStart(id)
+                } else {
+                    val activationId = item.activationId ?: return@launch
+                    val slotId = item.slotId ?: return@launch
+                    val nominalDate = item.nominalDate ?: return@launch
+                    occurrenceEdits.prepareRecurringStart(
+                        RecurringOccurrenceTarget(activationId, slotId, nominalDate)
+                    )
+                }
+                when (prepared) {
+                    is OccurrenceEditResult.Saved -> requestStartBody(item.templateId, prepared.id)
+                    OccurrenceEditResult.ReadOnly,
+                    OccurrenceEditResult.Suspended,
+                    OccurrenceEditResult.ClosedActivation,
+                    OccurrenceEditResult.LinkedToSession,
+                    OccurrenceEditResult.NotFound -> {
+                        message.value = WorkoutHubMessage.Unavailable
+                    }
+                    else -> message.value = WorkoutHubMessage.Unavailable
+                }
+            } finally {
+                starting.value = false
+                preparingStart.value = false
+            }
+        }
+    }
+
     fun continueScheduled(item: ScheduledWorkout) {
         val sessionId = item.sessionId ?: return
         pickerOpen.value = false
@@ -252,12 +337,21 @@ class WorkoutHubViewModel(
         starting.value = true
         viewModelScope.launch {
             try {
-                if (uiState.value.activeSession != null) {
-                    pickerOpen.value = false
-                    message.value = WorkoutHubMessage.AlreadyActive
-                    return@launch
-                }
-                when (val result = sessionRepository.start(templateId, scheduledWorkoutId)) {
+                requestStartBody(templateId, scheduledWorkoutId)
+            } finally {
+                starting.value = false
+                preparingStart.value = false
+            }
+        }
+    }
+
+    private suspend fun requestStartBody(templateId: Long, scheduledWorkoutId: Long?) {
+        if (uiState.value.activeSession != null) {
+            pickerOpen.value = false
+            message.value = WorkoutHubMessage.AlreadyActive
+            return
+        }
+        when (val result = sessionRepository.start(templateId, scheduledWorkoutId)) {
                     is StartWorkoutResult.Started -> {
                         pickerOpen.value = false
                         startedSessionId.value = result.sessionId
@@ -271,8 +365,9 @@ class WorkoutHubViewModel(
                     StartWorkoutResult.TemplateNotFound -> message.value = WorkoutHubMessage.TemplateNotFound
                     StartWorkoutResult.ScheduleNotFound,
                     StartWorkoutResult.ScheduleNotOnToday,
-                    StartWorkoutResult.ScheduleTemplateMismatch -> {
-                        message.value = WorkoutHubMessage.TemplateNotFound
+                    StartWorkoutResult.ScheduleTemplateMismatch,
+                    StartWorkoutResult.ScheduleSuspended -> {
+                        message.value = WorkoutHubMessage.Unavailable
                     }
                     StartWorkoutResult.ScheduleAlreadyStarted -> {
                         pickerOpen.value = false
@@ -285,10 +380,16 @@ class WorkoutHubViewModel(
                         lockedFeature.value = AppFeature.UnlimitedWorkoutPlans
                     }
                 }
-            } finally {
-                starting.value = false
-                preparingStart.value = false
-            }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun quickStarts(scheduling: SchedulingRepository?): Flow<List<QuickStartOccurrence>> {
+        val repository = scheduling ?: return flowOf(emptyList())
+        return combine(dateProvider.observeToday(), entitlements.changes()) { today, _ ->
+            today to SchedulingAccess.from(entitlements)
+        }.flatMapLatest { (today, access) ->
+            repository.observe(today, today, ScheduleQueryPurpose.ACTIVE_PLANNING, access)
+                .map { rows -> rows.mapNotNull { it.toQuickStartOrNull() } }
         }
     }
 
@@ -317,5 +418,6 @@ fun WorkoutHubMessage.labelRes(): Int {
         WorkoutHubMessage.TemplateNotFound -> R.string.message_workout_template_empty
         WorkoutHubMessage.WorkoutFinished -> R.string.message_workout_finished
         WorkoutHubMessage.WorkoutAbandoned -> R.string.message_workout_abandoned
+        WorkoutHubMessage.Unavailable -> R.string.message_schedule_unavailable
     }
 }

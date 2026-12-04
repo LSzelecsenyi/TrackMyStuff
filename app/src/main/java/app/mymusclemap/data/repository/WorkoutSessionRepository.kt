@@ -586,6 +586,9 @@ class WorkoutSessionRepository(
             if (scheduled.templateId != templateId) {
                 return StartWorkoutResult.ScheduleTemplateMismatch
             }
+            if (scheduled.entitlementSuspendedOn != null) {
+                return StartWorkoutResult.ScheduleSuspended
+            }
             if (scheduled.cancelledAt != null) {
                 return StartWorkoutResult.ScheduleNotFound
             }
@@ -701,6 +704,7 @@ class WorkoutSessionRepository(
                 InsertStartedSessionResult.ScheduleTemplateMismatch -> StartWorkoutResult.ScheduleTemplateMismatch
                 InsertStartedSessionResult.ScheduleAlreadyStarted -> StartWorkoutResult.ScheduleAlreadyStarted
                 InsertStartedSessionResult.ScheduleNotOnToday -> StartWorkoutResult.ScheduleNotOnToday
+                InsertStartedSessionResult.ScheduleSuspended -> StartWorkoutResult.ScheduleSuspended
             }
         } catch (error: Exception) {
             if (isUniqueConstraint(error)) {

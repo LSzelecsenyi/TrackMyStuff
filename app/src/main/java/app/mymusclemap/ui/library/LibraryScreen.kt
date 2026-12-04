@@ -74,7 +74,10 @@ fun LibraryScreen(
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                if (tab == LibraryTab.Plans) plans() else exercises()
+                when (tab) {
+                    LibraryTab.Plans -> plans()
+                    LibraryTab.Exercises -> exercises()
+                }
             }
         }
     }

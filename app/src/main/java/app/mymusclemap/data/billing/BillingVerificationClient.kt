@@ -139,11 +139,29 @@ class BillingVerificationClient(
                     expiresAt = expires.takeIf { it.isNotBlank() }?.let(Instant::parse),
                     autoRenewing = json.optBoolean("autoRenewing"),
                     state = json.optString("state") ?: "",
-                    entitled = json.optBoolean("entitled")
+                    entitled = json.optBoolean("entitled"),
+                    coverage = parseCoverage(json.optJSONArray("coverage")),
+                    coverageKnown = json.optBoolean("coverageKnown", false)
                 )
             )
         } catch (_: org.json.JSONException) {
             BillingVerification.Failed
         }
+    }
+
+    private fun parseCoverage(array: org.json.JSONArray?): List<app.mymusclemap.domain.schedule.VerifiedCoverageInterval> {
+        if (array == null) {
+            return emptyList()
+        }
+        val intervals = mutableListOf<app.mymusclemap.domain.schedule.VerifiedCoverageInterval>()
+        for (index in 0 until array.length()) {
+            val row = array.optJSONObject(index) ?: continue
+            val start = row.optString("start", "").takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+            val end = row.optString("end", "").takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
+            if (start != null && end != null && end.isAfter(start)) {
+                intervals += app.mymusclemap.domain.schedule.VerifiedCoverageInterval(start, end)
+            }
+        }
+        return intervals
     }
 }

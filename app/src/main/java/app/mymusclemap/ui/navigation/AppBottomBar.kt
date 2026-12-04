@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.Icon
@@ -58,8 +58,8 @@ internal const val BOTTOM_BAR = "app-bottom-bar"
 internal const val BOTTOM_OVERVIEW = "app-bottom-overview"
 internal const val BOTTOM_LIBRARY = "app-bottom-library"
 internal const val BOTTOM_WORKOUT_ACTION = "app-bottom-workout-action"
-internal const val BOTTOM_STATISTICS = "app-bottom-statistics"
-internal const val BOTTOM_JOURNAL = "app-bottom-journal"
+internal const val BOTTOM_PLAN = "app-bottom-plan"
+internal const val BOTTOM_PROGRESS = "app-bottom-progress"
 
 @Composable
 fun AppBottomBar(
@@ -67,8 +67,8 @@ fun AppBottomBar(
     hasActiveSession: Boolean,
     onOverview: () -> Unit,
     onLibrary: () -> Unit,
-    onStatistics: () -> Unit,
-    onJournal: () -> Unit,
+    onPlan: () -> Unit,
+    onProgress: () -> Unit,
     onWorkoutAction: () -> Unit,
     modifier: Modifier = Modifier,
     highlightWorkoutAction: Boolean = false,
@@ -130,22 +130,22 @@ fun AppBottomBar(
                     .testTag(BOTTOM_WORKOUT_ACTION)
             )
             BottomTab(
-                label = stringResource(R.string.statistics_title),
-                icon = Icons.Outlined.BarChart,
-                selected = selectedRoute == AppRoutes.STATISTICS,
-                onClick = onStatistics,
+                label = stringResource(R.string.nav_plan),
+                icon = Icons.Outlined.CalendarMonth,
+                selected = selectedRoute == AppRoutes.PLAN,
+                onClick = onPlan,
                 modifier = Modifier
                     .weight(1f)
-                    .testTag(BOTTOM_STATISTICS)
+                    .testTag(BOTTOM_PLAN)
             )
             BottomTab(
-                label = stringResource(R.string.nav_journal),
-                icon = Icons.AutoMirrored.Outlined.MenuBook,
-                selected = selectedRoute == AppRoutes.JOURNAL,
-                onClick = onJournal,
+                label = stringResource(R.string.nav_progress),
+                icon = Icons.Outlined.Insights,
+                selected = selectedRoute == AppRoutes.PROGRESS,
+                onClick = onProgress,
                 modifier = Modifier
                     .weight(1f)
-                    .testTag(BOTTOM_JOURNAL)
+                    .testTag(BOTTOM_PROGRESS)
             )
         }
     }

@@ -164,6 +164,88 @@ class WorkoutScheduleBackupTest {
     }
 
     @Test
+    fun archiveAcceptsDistinctRecurringRowsThatShareADateAndTemplate() = runTest {
+        val twin = ScheduledWorkoutEntity(
+            id = 22,
+            scheduledDate = "2026-03-06",
+            originalScheduledDate = "2026-03-06",
+            templateId = 80,
+            templateName = "Push",
+            createdAt = 44,
+            activationId = 5,
+            slotId = 13,
+            periodIndex = 2,
+            nominalDate = "2026-03-06"
+        )
+        val tables = scheduleTables().copy(scheduledWorkouts = scheduleTables().scheduledWorkouts + twin)
+        database.appBackupDao().replaceAll(tables)
+        val exported = ByteArrayOutputStream()
+        assertEquals(
+            app.mymusclemap.data.appbackup.AppBackupWriteResult.Written(0),
+            repository().exportArchive(source(), exported)
+        )
+        database.appBackupDao().replaceAll(emptyTables())
+        assertEquals(AppBackupRestoreResult.Success, repository().restore(ByteArrayInputStream(exported.toByteArray())))
+        assertEquals(listOf(9L, 20L, 22L), database.appBackupDao().getScheduledWorkouts().map { it.id }.sorted())
+    }
+
+    @Test
+    fun archiveStillRejectsTwoActiveManualRowsWithTheSameDateAndTemplate() = runTest {
+        val first = ScheduledWorkoutEntity(
+            id = 30,
+            scheduledDate = "2026-04-06",
+            originalScheduledDate = "2026-04-06",
+            templateId = 80,
+            templateName = "Push",
+            createdAt = 1
+        )
+        val tables = scheduleTables().copy(
+            scheduledWorkouts = scheduleTables().scheduledWorkouts + first + first.copy(id = 31, createdAt = 2)
+        )
+        database.appBackupDao().replaceAll(tables)
+        val exported = ByteArrayOutputStream()
+        repository().exportArchive(source(), exported)
+        val restored = repository().restore(ByteArrayInputStream(exported.toByteArray()))
+        val failure = restored as AppBackupRestoreResult.Invalid
+        assertEquals(AppBackupErrorCode.DuplicateKey, failure.errors.first().code)
+        assertEquals("scheduled_workouts.date_template", failure.errors.first().detail)
+    }
+
+    @Test
+    fun archiveAcceptsASuspendedManualBesideAnActiveManualWithTheSameDateAndTemplate() = runTest {
+        val suspended = ScheduledWorkoutEntity(
+            id = 30,
+            scheduledDate = "2026-04-06",
+            originalScheduledDate = "2026-04-06",
+            templateId = 80,
+            templateName = "Push",
+            createdAt = 1,
+            entitlementSuspendedOn = "2026-04-01"
+        )
+        val active = suspended.copy(id = 31, createdAt = 2, entitlementSuspendedOn = null)
+        val tables = scheduleTables().copy(
+            scheduledWorkouts = scheduleTables().scheduledWorkouts + suspended + active
+        )
+        database.appBackupDao().replaceAll(tables)
+        val exported = ByteArrayOutputStream()
+        assertEquals(
+            app.mymusclemap.data.appbackup.AppBackupWriteResult.Written(0),
+            repository().exportArchive(source(), exported)
+        )
+        database.appBackupDao().replaceAll(emptyTables())
+        assertEquals(AppBackupRestoreResult.Success, repository().restore(ByteArrayInputStream(exported.toByteArray())))
+        val restored = database.appBackupDao().getScheduledWorkouts().associateBy { it.id }
+        assertEquals("2026-04-01", restored.getValue(30).entitlementSuspendedOn)
+        assertNull(restored.getValue(30).cancelledAt)
+        assertNull(restored.getValue(31).entitlementSuspendedOn)
+        assertNull(restored.getValue(31).cancelledAt)
+        assertEquals("2026-04-06", restored.getValue(30).scheduledDate)
+        assertEquals("2026-04-06", restored.getValue(31).scheduledDate)
+        assertEquals(80L, restored.getValue(30).templateId)
+        assertEquals(80L, restored.getValue(31).templateId)
+    }
+
+    @Test
     fun archiveRejectsDuplicateNominalIdentityWhenThePeriodDiffers() = runTest {
         database.appBackupDao().replaceAll(scheduleTables())
         val exported = ByteArrayOutputStream()

@@ -14,9 +14,10 @@ import java.time.LocalDate
  * obligation moved to Friday leaves Wednesday and appears once on Friday, even
  * when Wednesday is outside the requested window.
  *
- * Two non-cancelled rows may share a scheduled date and a template. The projection
- * keeps them. Saving that pair still requires a later change to the manual
- * duplicate check and to the backup rule `scheduled_workouts.date_template`.
+ * Two non-cancelled rows may share a scheduled date and a template when their
+ * canonical identities differ. One active manual entry occupies a date and
+ * template. A cancelled or entitlement-suspended manual row leaves that slot
+ * open. The backup rule `scheduled_workouts.date_template` follows that split.
  */
 object SchedulingProjection {
     fun project(request: ProjectionRequest): List<ProjectedOccurrence> {
@@ -50,7 +51,22 @@ object SchedulingProjection {
         for (virtual in virtuals) {
             val stored = storedByIdentity[virtual.identity]
             if (stored == null) {
-                projected += fromVirtual(virtual, names)
+                val activation = activationsById[virtual.activationId]
+                projected += fromVirtual(virtual, names, activation)
+                continue
+            }
+            if (userSkipped(stored)) {
+                val occurrence = fromRecurring(
+                    row = stored,
+                    virtual = virtual,
+                    scheduleId = virtual.scheduleId,
+                    names = names,
+                    revisions = request.revisions,
+                    activation = activationsById[virtual.activationId]
+                ).copy(skipped = true)
+                if (inRange(occurrence.scheduledDate, request)) {
+                    projected += occurrence
+                }
                 continue
             }
             if (!obligation(stored)) {
@@ -61,7 +77,8 @@ object SchedulingProjection {
                 virtual = virtual,
                 scheduleId = virtual.scheduleId,
                 names = names,
-                revisions = request.revisions
+                revisions = request.revisions,
+                activation = activationsById[virtual.activationId]
             )
             if (inRange(occurrence.scheduledDate, request)) {
                 projected += occurrence
@@ -72,7 +89,23 @@ object SchedulingProjection {
             if (identity == null || identity in virtualByIdentity) {
                 continue
             }
-            if (!inRange(row.scheduledDate, request) || !obligation(row)) {
+            if (!inRange(row.scheduledDate, request)) {
+                continue
+            }
+            if (userSkipped(row)) {
+                if (nominalInsideActivation(row, activationsById) || row.sessionId != null) {
+                    projected += fromRecurring(
+                        row = row,
+                        virtual = null,
+                        scheduleId = activationsById[row.activationId]?.scheduleId,
+                        names = names,
+                        revisions = request.revisions,
+                        activation = activationsById[row.activationId]
+                    ).copy(skipped = true)
+                }
+                continue
+            }
+            if (!obligation(row)) {
                 continue
             }
             if (!nominalInsideActivation(row, activationsById) && row.sessionId == null) {
@@ -83,7 +116,8 @@ object SchedulingProjection {
                 virtual = null,
                 scheduleId = activationsById[row.activationId]?.scheduleId,
                 names = names,
-                revisions = request.revisions
+                revisions = request.revisions,
+                activation = activationsById[row.activationId]
             )
         }
         for (row in request.stored) {
@@ -98,6 +132,14 @@ object SchedulingProjection {
 
     private fun obligation(row: StoredScheduledWorkout): Boolean {
         return row.cancelledAt == null && row.entitlementSuspendedOn == null
+    }
+
+    private fun userSkipped(row: StoredScheduledWorkout): Boolean {
+        return row.cancelledAt != null && row.entitlementSuspendedOn == null
+    }
+
+    private fun open(activation: RecurrenceActivation?): Boolean {
+        return activation != null && activation.stoppedOn == null
     }
 
     private fun inRange(date: LocalDate, request: ProjectionRequest): Boolean {
@@ -135,7 +177,8 @@ object SchedulingProjection {
 
     private fun fromVirtual(
         virtual: RecurrenceOccurrence,
-        names: Map<Long, String>
+        names: Map<Long, String>,
+        activation: RecurrenceActivation?
     ): ProjectedOccurrence {
         return ProjectedOccurrence(
             identity = ProjectedIdentity.Recurring(virtual.activationId, virtual.slotId, virtual.nominalDate),
@@ -154,7 +197,12 @@ object SchedulingProjection {
             materializedId = null,
             sessionId = null,
             sessionStatus = null,
-            status = ScheduledWorkoutStatus.PLANNED
+            status = ScheduledWorkoutStatus.PLANNED,
+            dayIndex = virtual.dayIndex,
+            cycleMode = activation?.cycleMode,
+            cycleLengthDays = activation?.cycleLengthDays,
+            activationOpen = open(activation),
+            plannedEndsOn = activation?.plannedEndsOn
         )
     }
 
@@ -163,7 +211,8 @@ object SchedulingProjection {
         virtual: RecurrenceOccurrence?,
         scheduleId: Long?,
         names: Map<Long, String>,
-        revisions: List<RecurrenceRevision>
+        revisions: List<RecurrenceRevision>,
+        activation: RecurrenceActivation?
     ): ProjectedOccurrence {
         val identity = row.recurringIdentity!!
         val revisionId = virtual?.revisionId ?: revisionOn(scheduleId, identity.nominalDate, revisions)
@@ -184,7 +233,12 @@ object SchedulingProjection {
             materializedId = row.id,
             sessionId = row.sessionId,
             sessionStatus = row.sessionStatus,
-            status = statusFromSession(row.sessionStatus)
+            status = statusFromSession(row.sessionStatus),
+            dayIndex = virtual?.dayIndex,
+            cycleMode = activation?.cycleMode,
+            cycleLengthDays = activation?.cycleLengthDays,
+            activationOpen = open(activation),
+            plannedEndsOn = activation?.plannedEndsOn
         )
     }
 

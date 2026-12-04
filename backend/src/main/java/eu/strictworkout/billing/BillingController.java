@@ -11,7 +11,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -52,7 +54,7 @@ class BillingController {
                 user
         );
         return switch (outcome.status()) {
-            case VERIFIED -> ResponseEntity.ok(body(outcome.subscription()));
+            case VERIFIED -> ResponseEntity.ok(body(outcome.subscription(), user));
             case NOT_CONFIGURED, UNAVAILABLE -> ResponseEntity.status(503).body(Map.of("status", outcome.status().name()));
             case CONFLICT -> ResponseEntity.status(409).body(Map.of("status", "CONFLICT"));
             default -> ResponseEntity.badRequest().body(Map.of("status", outcome.status().name()));
@@ -81,7 +83,7 @@ class BillingController {
         }
         PlaySubscriptionService.Outcome outcome = subscriptions.current(user);
         return switch (outcome.status()) {
-            case VERIFIED -> ResponseEntity.ok(body(outcome.subscription()));
+            case VERIFIED -> ResponseEntity.ok(body(outcome.subscription(), user));
             case ABSENT -> ResponseEntity.ok(Map.of("status", "ABSENT"));
             case NOT_CONFIGURED, UNAVAILABLE ->
                     ResponseEntity.status(503).body(Map.of("status", outcome.status().name()));
@@ -121,7 +123,7 @@ class BillingController {
         subscriptions.reconcile(clock.instant());
     }
 
-    private static Map<String, Object> body(StoredPlaySubscription subscription) {
+    private Map<String, Object> body(StoredPlaySubscription subscription, UUID user) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("productId", subscription.productId());
         body.put("basePlanId", subscription.basePlanId());
@@ -129,6 +131,21 @@ class BillingController {
         body.put("expiresAt", subscription.expiry() == null ? null : subscription.expiry().toString());
         body.put("autoRenewing", subscription.autoRenewing());
         body.put("entitled", subscription.entitled());
+        PlaySubscriptionService.SubscriptionCoverage coverage = user == null
+                ? PlaySubscriptionService.SubscriptionCoverage.unknown()
+                : subscriptions.coverage(user);
+        if (subscription.entitled() && coverage.intervals().isEmpty()) {
+            coverage = PlaySubscriptionService.SubscriptionCoverage.unknown();
+        }
+        body.put("coverageKnown", coverage.known());
+        List<Map<String, String>> intervals = new ArrayList<>();
+        for (PlaySubscriptionService.CoverageInterval interval : coverage.intervals()) {
+            Map<String, String> row = new LinkedHashMap<>();
+            row.put("start", interval.start().toString());
+            row.put("end", interval.end().toString());
+            intervals.add(row);
+        }
+        body.put("coverage", intervals);
         return body;
     }
 

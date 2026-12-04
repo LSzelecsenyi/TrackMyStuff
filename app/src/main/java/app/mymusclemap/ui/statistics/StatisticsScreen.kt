@@ -68,7 +68,8 @@ fun StatisticsScreen(
     onOpenMuscleInsights: () -> Unit = {},
     onOpenExercises: () -> Unit = {},
     onOpenExercise: (Long) -> Unit = {},
-    onOpenReports: () -> Unit = {}
+    onOpenReports: () -> Unit = {},
+    embedded: Boolean = false
 ) {
     Scaffold(
         modifier = Modifier
@@ -81,9 +82,11 @@ fun StatisticsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .statusBarsPadding()
+                .then(if (embedded) Modifier else Modifier.statusBarsPadding())
         ) {
-            StatisticsHeader(title = stringResource(R.string.statistics_title), onBack = onBack)
+            if (!embedded) {
+                StatisticsHeader(title = stringResource(R.string.statistics_title), onBack = onBack)
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)

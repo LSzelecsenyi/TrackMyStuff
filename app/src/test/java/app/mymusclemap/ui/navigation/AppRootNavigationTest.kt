@@ -252,11 +252,11 @@ class AppRootNavigationTest {
     fun givenStatisticsWhenBackThenOverviewRemains() {
         val nav = host()
         composeRule.runOnIdle {
-            nav.navigateInternal(AppRoutes.STATISTICS_GRAPH)
-            nav.navigateInternal(AppRoutes.STATISTICS_GRAPH)
+            nav.navigateRoot(AppRoutes.PROGRESS)
+            nav.navigateRoot(AppRoutes.PROGRESS)
         }
         composeRule.waitForIdle()
-        assertEquals(AppRoutes.STATISTICS, nav.currentDestination?.route)
+        assertEquals(AppRoutes.PROGRESS_HOME, nav.currentDestination?.route)
         composeRule.runOnIdle {
             nav.popBackStack()
         }
@@ -268,21 +268,21 @@ class AppRootNavigationTest {
     fun statisticsBottomTabRestoresOverviewOnBackAndDoesNotStackDuplicates() {
         val nav = host()
         composeRule.runOnIdle {
-            nav.navigateRoot(AppRoutes.STATISTICS_GRAPH)
-            nav.navigateRoot(AppRoutes.STATISTICS_GRAPH)
+            nav.navigateRoot(AppRoutes.PROGRESS)
+            nav.navigateRoot(AppRoutes.PROGRESS)
         }
         composeRule.waitForIdle()
-        assertEquals(AppRoutes.STATISTICS, nav.currentDestination?.route)
+        assertEquals(AppRoutes.PROGRESS_HOME, nav.currentDestination?.route)
         composeRule.runOnIdle {
-            nav.navigateRoot(AppRoutes.JOURNAL)
+            nav.navigateRoot(AppRoutes.PLAN)
         }
         composeRule.waitForIdle()
-        assertEquals(AppRoutes.JOURNAL, nav.currentDestination?.route)
+        assertEquals(AppRoutes.PLAN, nav.currentDestination?.route)
         composeRule.runOnIdle {
-            nav.navigateRoot(AppRoutes.STATISTICS_GRAPH)
+            nav.navigateRoot(AppRoutes.PROGRESS)
         }
         composeRule.waitForIdle()
-        assertEquals(AppRoutes.STATISTICS, nav.currentDestination?.route)
+        assertEquals(AppRoutes.PROGRESS_HOME, nav.currentDestination?.route)
         composeRule.runOnIdle {
             nav.popBackStack()
         }
@@ -294,7 +294,7 @@ class AppRootNavigationTest {
     fun givenStatisticsDetailsWhenBackThenStatisticsThenOverviewRemain() {
         val nav = host()
         composeRule.runOnIdle {
-            nav.navigateInternal(AppRoutes.STATISTICS_GRAPH)
+            nav.navigateRoot(AppRoutes.PROGRESS)
         }
         composeRule.waitForIdle()
         composeRule.runOnIdle {
@@ -306,7 +306,7 @@ class AppRootNavigationTest {
             nav.popBackStack()
         }
         composeRule.waitForIdle()
-        assertEquals(AppRoutes.STATISTICS, nav.currentDestination?.route)
+        assertEquals(AppRoutes.PROGRESS_HOME, nav.currentDestination?.route)
         composeRule.runOnIdle {
             nav.popBackStack()
         }
@@ -318,7 +318,7 @@ class AppRootNavigationTest {
     fun givenReportsDetailWhenBackThenReportsStatisticsAndOverviewRemain() {
         val nav = host()
         composeRule.runOnIdle {
-            nav.navigateInternal(AppRoutes.STATISTICS_GRAPH)
+            nav.navigateRoot(AppRoutes.PROGRESS)
         }
         composeRule.waitForIdle()
         composeRule.runOnIdle {
@@ -340,7 +340,7 @@ class AppRootNavigationTest {
             nav.popBackStack()
         }
         composeRule.waitForIdle()
-        assertEquals(AppRoutes.STATISTICS, nav.currentDestination?.route)
+        assertEquals(AppRoutes.PROGRESS_HOME, nav.currentDestination?.route)
         composeRule.runOnIdle {
             nav.popBackStack()
         }
@@ -359,18 +359,12 @@ class AppRootNavigationTest {
                 ) {
                     composable(AppRoutes.OVERVIEW) { Text("overview") }
                     composable(AppRoutes.JOURNAL) { Text("journal") }
-                    composable(AppRoutes.TEMPLATES) { Text("templates") }
-                    composable(AppRoutes.EXERCISES) { Text("exercises") }
-                    composable(AppRoutes.SETTINGS) { Text("settings") }
-                    composable(AppRoutes.HELP) { Text("help") }
-                    composable(AppRoutes.PRIVACY) { Text("privacy") }
-                    composable(AppRoutes.PRO_INFO) { Text("pro-info") }
-                    composable(AppRoutes.PRO_BENEFITS) { Text("pro-benefits") }
+                    composable(AppRoutes.PLAN) { Text("plan") }
                     navigation(
-                        route = AppRoutes.STATISTICS_GRAPH,
-                        startDestination = AppRoutes.STATISTICS
+                        route = AppRoutes.PROGRESS,
+                        startDestination = AppRoutes.PROGRESS_HOME
                     ) {
-                        composable(AppRoutes.STATISTICS) { Text("statistics") }
+                        composable(AppRoutes.PROGRESS_HOME) { Text("progress") }
                         composable(AppRoutes.STATISTICS_MUSCLES) { Text("muscles") }
                         composable(AppRoutes.STATISTICS_REST) { Text("rest") }
                         composable(AppRoutes.STATISTICS_EXERCISES) { Text("exercises") }
@@ -394,6 +388,13 @@ class AppRootNavigationTest {
                             ) { Text("report") }
                         }
                     }
+                    composable(AppRoutes.TEMPLATES) { Text("templates") }
+                    composable(AppRoutes.EXERCISES) { Text("exercises") }
+                    composable(AppRoutes.SETTINGS) { Text("settings") }
+                    composable(AppRoutes.HELP) { Text("help") }
+                    composable(AppRoutes.PRIVACY) { Text("privacy") }
+                    composable(AppRoutes.PRO_INFO) { Text("pro-info") }
+                    composable(AppRoutes.PRO_BENEFITS) { Text("pro-benefits") }
                     composable(
                         route = AppRoutes.ACTIVE_WORKOUT_PATTERN,
                         arguments = listOf(

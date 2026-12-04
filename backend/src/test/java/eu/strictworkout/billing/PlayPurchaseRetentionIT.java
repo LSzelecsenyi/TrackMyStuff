@@ -75,7 +75,9 @@ class PlayPurchaseRetentionIT {
                 null,
                 "GPA.reactivated",
                 Instant.parse("2026-08-01T00:00:00Z"),
-                false
+                false,
+                null,
+                null
         ));
         assertNull(endedAt(hash));
         assertEquals(0, cleanup.cleanup());

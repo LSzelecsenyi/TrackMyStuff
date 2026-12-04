@@ -506,8 +506,12 @@ abstract class WorkoutSessionDao {
             if (scheduled.templateId != expectedTemplateId) {
                 return InsertStartedSessionResult.ScheduleTemplateMismatch
             }
-            if (scheduled.cancelledAt != null) {
-                return InsertStartedSessionResult.ScheduleNotFound
+            if (scheduled.cancelledAt != null || scheduled.entitlementSuspendedOn != null) {
+                return if (scheduled.entitlementSuspendedOn != null) {
+                    InsertStartedSessionResult.ScheduleSuspended
+                } else {
+                    InsertStartedSessionResult.ScheduleNotFound
+                }
             }
             if (scheduled.scheduledDate > todayIso) {
                 return InsertStartedSessionResult.ScheduleNotOnToday
@@ -626,6 +630,7 @@ sealed class InsertStartedSessionResult {
     data object ScheduleTemplateMismatch : InsertStartedSessionResult()
     data object ScheduleAlreadyStarted : InsertStartedSessionResult()
     data object ScheduleNotOnToday : InsertStartedSessionResult()
+    data object ScheduleSuspended : InsertStartedSessionResult()
 }
 
 data class PlanSetTargetWrite(

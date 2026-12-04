@@ -288,11 +288,12 @@ class WorkoutHubViewModelTest {
         assertTrue(started is StartWorkoutResult.Started)
         val viewModel = hubViewModel(sessionRepository)
         val state = viewModel.uiState.first { it.activeSession != null }
-        val first = viewModel.onPrimaryWorkoutAction()
-        val second = viewModel.onPrimaryWorkoutAction()
-        assertEquals(WorkoutPrimaryAction.Resume(state.activeSession!!.session.id), first)
-        assertEquals(WorkoutPrimaryAction.Resume(state.activeSession!!.session.id), second)
-        assertFalse(viewModel.uiState.value.pickerVisible)
+        assertEquals(WorkoutPrimaryAction.ShowPicker, viewModel.onPrimaryWorkoutAction())
+        assertTrue(viewModel.uiState.first { it.pickerVisible }.pickerVisible)
+        viewModel.resumeActive()
+        assertEquals(state.activeSession!!.session.id, viewModel.uiState.first { it.startedSessionId != null }.startedSessionId)
+        assertFalse(viewModel.uiState.first { !it.pickerVisible }.pickerVisible)
+        assertEquals(WorkoutPrimaryAction.ShowPicker, viewModel.onPrimaryWorkoutAction())
     }
 
     @Test
@@ -302,6 +303,7 @@ class WorkoutHubViewModelTest {
         viewModel.onPrimaryWorkoutAction()
         val state = viewModel.uiState.first { it.pickerVisible }
         assertTrue(state.templates.isEmpty())
+        assertTrue(state.quickStarts.isEmpty())
         assertEquals(0, state.activeTemplateCount)
     }
 
@@ -315,9 +317,11 @@ class WorkoutHubViewModelTest {
         viewModel.uiState.first { it.pickerVisible }
         val started = sessions().start(templateId)
         assertTrue(started is StartWorkoutResult.Started)
-        val state = viewModel.uiState.first { it.activeSession != null }
+        val state = viewModel.uiState.first { it.activeSession != null && !it.pickerVisible }
         assertFalse(state.pickerVisible)
-        assertEquals(WorkoutPrimaryAction.Resume(state.activeSession!!.session.id), viewModel.onPrimaryWorkoutAction())
+        assertEquals(WorkoutPrimaryAction.ShowPicker, viewModel.onPrimaryWorkoutAction())
+        viewModel.resumeActive()
+        assertEquals(state.activeSession!!.session.id, viewModel.uiState.first { it.startedSessionId != null }.startedSessionId)
     }
 
     @Test
@@ -406,7 +410,9 @@ class WorkoutHubViewModelTest {
             it.activeSession != null && it.todayInProgress.isEmpty()
         }
         assertEquals(started.sessionId, afterMidnight.activeSession!!.session.id)
-        assertEquals(WorkoutPrimaryAction.Resume(started.sessionId), viewModel.onPrimaryWorkoutAction())
+        assertEquals(WorkoutPrimaryAction.ShowPicker, viewModel.onPrimaryWorkoutAction())
+        viewModel.resumeActive()
+        assertEquals(started.sessionId, viewModel.uiState.first { it.startedSessionId != null }.startedSessionId)
     }
 
     @Test
@@ -541,10 +547,128 @@ class WorkoutHubViewModelTest {
         assertFalse(decision.planAccessible(push))
     }
 
+    @Test
+    fun quickStartMaterializesNothingForAnUnscheduledTemplateAndLinksAManualRow() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val push = saveTemplate("Push A", exerciseId)
+        val scheduleId = (scheduled().schedule(push, today) as ScheduleWorkoutResult.Scheduled).id
+        val viewModel = hubViewModel(
+            scheduling = app.mymusclemap.data.repository.SchedulingRepository(database.schedulingDao()),
+            occurrenceEdits = app.mymusclemap.data.repository.ScheduleOccurrenceRepository(
+                database,
+                Clock.fixed(today.atTime(12, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC),
+                FixedDateProvider(today),
+                app.mymusclemap.domain.entitlement.OpenFeatureEntitlements
+            )
+        )
+        viewModel.onPrimaryWorkoutAction()
+        val planned = viewModel.uiState.first { it.quickStarts.size == 1 }.quickStarts.single()
+        assertEquals(scheduleId, planned.materializedId)
+        assertTrue(planned.manual)
+        viewModel.startQuick(planned)
+        val started = viewModel.uiState.first { it.startedSessionId != null }
+        viewModel.startQuick(planned)
+        val stored = sessions().getAggregate(started.startedSessionId!!)!!.session
+        assertEquals(scheduleId, stored.scheduledWorkoutId)
+        assertEquals(scheduleId, sessions().observeInProgress().first()!!.session.scheduledWorkoutId)
+        assertTrue(sessions().abandon(started.startedSessionId!!) is app.mymusclemap.domain.workout.AbandonWorkoutResult.Abandoned)
+        val otherId = saveTemplate("Other", exerciseId)
+        val fresh = hubViewModel()
+        fresh.onPrimaryWorkoutAction()
+        val other = fresh.uiState.first { state ->
+            state.templates.any { it.template.id == otherId }
+        }.templates.first { it.template.id == otherId }
+        fresh.chooseTemplate(other)
+        val unscheduled = fresh.uiState.first { it.startedSessionId != null }.startedSessionId!!
+        assertNull(sessions().getAggregate(unscheduled)!!.session.scheduledWorkoutId)
+    }
+
+    @Test
+    fun todayQuickStartKeepsEachScheduledWorkoutOnItsOwnRow() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val push = saveTemplate("Push A", exerciseId)
+        val pull = saveTemplate("Pull A", exerciseId)
+        val pushId = (scheduled().schedule(push, today) as ScheduleWorkoutResult.Scheduled).id
+        val pullId = (scheduled().schedule(pull, today) as ScheduleWorkoutResult.Scheduled).id
+        val viewModel = hubViewModel(scheduling = app.mymusclemap.data.repository.SchedulingRepository(database.schedulingDao()))
+        viewModel.onPrimaryWorkoutAction()
+        val rows = viewModel.uiState.first { it.quickStarts.size == 2 }.quickStarts
+        assertEquals(setOf(pushId, pullId), rows.map { it.materializedId }.toSet())
+        assertEquals(2, rows.map { it.key }.distinct().size)
+        assertTrue(rows.all { it.manual && !it.inProgress })
+    }
+
+    @Test
+    fun startingAVirtualOccurrenceMaterializesOneLinkedSession() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Pull", exerciseId)
+        val clock = Clock.fixed(today.atTime(12, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC)
+        val scheduleId = (
+            app.mymusclemap.data.repository.ScheduleCatalogRepository(database, clock).create("Strength")
+                as app.mymusclemap.domain.schedule.ScheduleMutation.Saved
+            ).id
+        val revision = database.schedulingDao().insertRevision(
+            app.mymusclemap.data.local.WorkoutScheduleRevisionEntity(
+                scheduleId = scheduleId,
+                effectiveFrom = today.toString(),
+                cycleMode = "WEEKLY",
+                cycleLengthDays = 7
+            )
+        )
+        val slot = database.schedulingDao().insertSlot(
+            app.mymusclemap.data.local.WorkoutScheduleSlotEntity(scheduleId = scheduleId, createdAt = 1)
+        )
+        database.schedulingDao().insertPlacement(
+            app.mymusclemap.data.local.WorkoutSchedulePlacementEntity(
+                revisionId = revision,
+                slotId = slot,
+                dayIndex = today.dayOfWeek.value - 1,
+                position = 0,
+                templateId = templateId,
+                templateName = "Pull"
+            )
+        )
+        val activation = (
+            app.mymusclemap.data.repository.ScheduleActivationRepository(
+                database,
+                clock,
+                FixedDateProvider(today),
+                app.mymusclemap.domain.entitlement.OpenFeatureEntitlements
+            ).activate(scheduleId, today, null) as app.mymusclemap.data.repository.ActivationResult.Activated
+            ).id
+        val edits = app.mymusclemap.data.repository.ScheduleOccurrenceRepository(
+            database,
+            clock,
+            FixedDateProvider(today),
+            app.mymusclemap.domain.entitlement.OpenFeatureEntitlements
+        )
+        val viewModel = hubViewModel(
+            scheduling = app.mymusclemap.data.repository.SchedulingRepository(database.schedulingDao()),
+            occurrenceEdits = edits
+        )
+        viewModel.onPrimaryWorkoutAction()
+        val planned = viewModel.uiState.first { it.quickStarts.size == 1 }.quickStarts.single()
+        assertFalse(planned.manual)
+        assertNull(planned.materializedId)
+        assertEquals(activation, planned.activationId)
+        viewModel.startQuick(planned)
+        val started = viewModel.uiState.first { it.startedSessionId != null }.startedSessionId!!
+        val linked = sessions().getAggregate(started)!!.session.scheduledWorkoutId
+        val stored = database.scheduledWorkoutDao().findRecurring(activation, slot, today.toString())!!
+        assertEquals(stored.id, linked)
+        assertEquals(1, database.schedulingDao().observeTouching("2000-01-01", "2099-12-31").first().size)
+        viewModel.startQuick(planned)
+        assertEquals(stored.id, sessions().observeInProgress().first()!!.session.scheduledWorkoutId)
+        assertEquals(StartWorkoutResult.AlreadyActive, sessions().start(templateId, stored.id))
+    }
+
     private fun hubViewModel(
         sessionRepository: WorkoutSessionRepository = sessions(),
         dateProvider: app.mymusclemap.domain.DateProvider = FixedDateProvider(today),
-        accessDecisions: Flow<FreeAccessDecision> = flowOf(FreeAccessLogic.unknown())
+        accessDecisions: Flow<FreeAccessDecision> = flowOf(FreeAccessLogic.unknown()),
+        scheduling: app.mymusclemap.data.repository.SchedulingRepository? = null,
+        occurrenceEdits: app.mymusclemap.data.repository.ScheduleOccurrenceEdits =
+            app.mymusclemap.data.repository.IdleScheduleOccurrenceEdits
     ): WorkoutHubViewModel {
         val viewModel = WorkoutHubViewModel(
             repository,
@@ -557,7 +681,9 @@ class WorkoutHubViewModelTest {
                 Clock.fixed(today.atTime(12, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC)
             ),
             dateProvider,
-            accessDecisions = accessDecisions
+            accessDecisions = accessDecisions,
+            scheduling = scheduling,
+            occurrenceEdits = occurrenceEdits
         )
         viewModelStore.put("hub-${viewModels.size}", viewModel)
         viewModels += viewModel

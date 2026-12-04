@@ -150,7 +150,8 @@ class PlaySubscriptionServiceTest {
         repository.rows.put(stored.tokenHash(), new StoredPlaySubscription(
                 stored.tokenHash(), stored.purchaseToken(), stored.packageName(), stored.productId(), stored.basePlanId(),
                 stored.state(), stored.expiry(), stored.autoRenewing(), stored.entitled(), stored.linkedUserId(),
-                stored.orderId(), NOW.minusSeconds(7 * 3600), stored.claimBlocked()
+                stored.orderId(), NOW.minusSeconds(7 * 3600), stored.claimBlocked(),
+                stored.grantedAt(), stored.previousTokenHash()
         ));
         assertEquals(1, service.reconcile(NOW.plusSeconds(1)));
         assertFalse(repository.rows.values().iterator().next().entitled());
@@ -163,7 +164,8 @@ class PlaySubscriptionServiceTest {
         repository.rows.put(stored.tokenHash(), new StoredPlaySubscription(
                 stored.tokenHash(), stored.purchaseToken(), stored.packageName(), stored.productId(), stored.basePlanId(),
                 stored.state(), stored.expiry(), stored.autoRenewing(), stored.entitled(), null,
-                stored.orderId(), stored.updatedAt(), true
+                stored.orderId(), stored.updatedAt(), true,
+                stored.grantedAt(), stored.previousTokenHash()
         ));
         play.purchase = active(NOW.plusSeconds(1_000), true);
         assertEquals(
@@ -193,7 +195,8 @@ class PlaySubscriptionServiceTest {
         repository.rows.put(stored.tokenHash(), new StoredPlaySubscription(
                 stored.tokenHash(), stored.purchaseToken(), stored.packageName(), stored.productId(), stored.basePlanId(),
                 stored.state(), stored.expiry(), stored.autoRenewing(), true, null,
-                stored.orderId(), NOW.minusSeconds(7 * 3600), false
+                stored.orderId(), NOW.minusSeconds(7 * 3600), false,
+                stored.grantedAt(), stored.previousTokenHash()
         ));
         assertEquals(1, service.reconcile(NOW));
         assertNull(repository.rows.values().iterator().next().linkedUserId());
@@ -201,7 +204,8 @@ class PlaySubscriptionServiceTest {
         repository.rows.put(stored.tokenHash(), new StoredPlaySubscription(
                 stored.tokenHash(), stored.purchaseToken(), stored.packageName(), stored.productId(), stored.basePlanId(),
                 stored.state(), stored.expiry(), stored.autoRenewing(), true, owner,
-                stored.orderId(), NOW.minusSeconds(7 * 3600), false
+                stored.orderId(), NOW.minusSeconds(7 * 3600), false,
+                stored.grantedAt(), stored.previousTokenHash()
         ));
         play.purchase = active(NOW.plusSeconds(50), true);
         assertEquals(1, service.reconcile(NOW));
@@ -425,6 +429,64 @@ class PlaySubscriptionServiceTest {
         assertNull(service.verify(null, PRODUCT, null).subscription());
     }
 
+    @Test
+    void renewedPurchaseKeepsOneIntervalAndALaterPurchaseExposesTheGap() {
+        UUID user = UUID.randomUUID();
+        Instant granted = Instant.parse("2026-07-01T00:00:00Z");
+        play.purchase = new PlayPurchase(
+                "com.strictworkout.app",
+                "ACTIVE",
+                "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+                "GPA.1",
+                List.of(new PlayLineItem(PRODUCT, "monthly", Instant.parse("2026-08-15T00:00:00Z"), true)),
+                null,
+                null,
+                granted
+        );
+        assertEquals(PlaySubscriptionService.Status.VERIFIED, service.verify(TOKEN, PRODUCT, user).status());
+        play.purchase = new PlayPurchase(
+                "com.strictworkout.app",
+                "ACTIVE",
+                "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+                "GPA.1..0",
+                List.of(new PlayLineItem(PRODUCT, "monthly", Instant.parse("2026-09-15T00:00:00Z"), true)),
+                null,
+                null,
+                granted
+        );
+        assertEquals(PlaySubscriptionService.Status.VERIFIED, service.verify(TOKEN, PRODUCT, user).status());
+        PlaySubscriptionService.SubscriptionCoverage renewed = service.coverage(user);
+        assertTrue(renewed.known());
+        assertEquals(1, renewed.intervals().size());
+        assertEquals(granted, renewed.intervals().get(0).start());
+        assertEquals(Instant.parse("2026-09-15T00:00:00Z"), renewed.intervals().get(0).end());
+
+        play.byToken.put(TOKEN, new PlayPurchase(
+                "com.strictworkout.app",
+                "EXPIRED",
+                "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+                "GPA.1..0",
+                List.of(new PlayLineItem(PRODUCT, "monthly", Instant.parse("2026-08-01T00:00:00Z"), false)),
+                null,
+                null,
+                granted
+        ));
+        play.purchase = new PlayPurchase(
+                "com.strictworkout.app",
+                "ACTIVE",
+                "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
+                "GPA.2",
+                List.of(new PlayLineItem(PRODUCT, "monthly", Instant.parse("2026-09-20T00:00:00Z"), true)),
+                null,
+                TOKEN,
+                Instant.parse("2026-08-20T00:00:00Z")
+        );
+        assertEquals(PlaySubscriptionService.Status.VERIFIED, service.verify("purchase-token-2", PRODUCT, user).status());
+        PlaySubscriptionService.SubscriptionCoverage gap = service.coverage(user);
+        assertTrue(gap.known());
+        assertEquals(2, gap.intervals().size());
+    }
+
     private static PlayPurchase active(Instant expiry, boolean renew) {
         return new PlayPurchase(
                 "com.strictworkout.app",
@@ -440,6 +502,7 @@ class PlaySubscriptionServiceTest {
         PlayApiFailure failure;
         int fetches;
         int acknowledgements;
+        final Map<String, PlayPurchase> byToken = new HashMap<>();
 
         @Override
         public PlayPurchase fetch(String packageName, String purchaseToken) {
@@ -447,7 +510,8 @@ class PlaySubscriptionServiceTest {
             if (failure != null) {
                 throw new PlayApiException(failure);
             }
-            return purchase;
+            PlayPurchase specific = byToken.get(purchaseToken);
+            return specific != null ? specific : purchase;
         }
 
         @Override
@@ -461,7 +525,8 @@ class PlaySubscriptionServiceTest {
                         purchase.orderId(),
                         purchase.lineItems(),
                         purchase.obfuscatedAccountId(),
-                        purchase.linkedPurchaseToken()
+                        purchase.linkedPurchaseToken(),
+                        purchase.startTime()
                 );
             }
         }
@@ -495,6 +560,13 @@ class PlaySubscriptionServiceTest {
             return rows.values().stream()
                     .filter(row -> userId != null && userId.equals(row.linkedUserId()))
                     .max(Comparator.comparing(StoredPlaySubscription::updatedAt));
+        }
+
+        @Override
+        public List<StoredPlaySubscription> findAllLinked(UUID userId) {
+            return rows.values().stream()
+                    .filter(row -> userId != null && userId.equals(row.linkedUserId()))
+                    .toList();
         }
 
         @Override

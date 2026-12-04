@@ -63,6 +63,13 @@ class PlaySubscriptionEntity {
     @Column(name = "retention_hold", nullable = false)
     private boolean retentionHold;
 
+    @JdbcTypeCode(SqlTypes.TIMESTAMP_WITH_TIMEZONE)
+    @Column(name = "start_time")
+    private Instant startTime;
+
+    @Column(name = "previous_token_hash", length = 64)
+    private String previousTokenHash;
+
     protected PlaySubscriptionEntity() {
     }
 
@@ -86,6 +93,8 @@ class PlaySubscriptionEntity {
         latestOrderId = subscription.orderId();
         claimBlocked = subscription.claimBlocked();
         updatedAt = subscription.updatedAt();
+        startTime = subscription.grantedAt();
+        previousTokenHash = subscription.previousTokenHash();
     }
 
     Instant getEndedAt() {
@@ -118,7 +127,9 @@ class PlaySubscriptionEntity {
                 linkedUserId,
                 latestOrderId,
                 updatedAt,
-                claimBlocked
+                claimBlocked,
+                startTime,
+                previousTokenHash
         );
     }
 }

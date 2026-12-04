@@ -259,8 +259,8 @@ class OnboardingWorkoutSpotlightLayoutTest {
                                 hasActiveSession = false,
                                 onOverview = {},
                                 onLibrary = {},
-                                onStatistics = {},
-                                onJournal = {},
+                                onPlan = {},
+                                onProgress = {},
                                 onWorkoutAction = {
                                     showSpotlight = false
                                     onWorkout()

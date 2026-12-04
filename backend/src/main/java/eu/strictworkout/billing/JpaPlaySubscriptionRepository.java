@@ -47,6 +47,16 @@ class JpaPlaySubscriptionRepository implements PlaySubscriptionRepository {
     }
 
     @Override
+    public List<StoredPlaySubscription> findAllLinked(UUID userId) {
+        if (userId == null) {
+            return List.of();
+        }
+        return subscriptions.findByLinkedUserId(userId).stream()
+                .map(PlaySubscriptionEntity::toRecord)
+                .toList();
+    }
+
+    @Override
     public void lockTokens(Collection<String> tokenHashes) {
         if (tokenHashes == null) {
             return;

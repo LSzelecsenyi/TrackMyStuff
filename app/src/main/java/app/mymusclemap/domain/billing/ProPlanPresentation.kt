@@ -24,7 +24,9 @@ data class VerifiedPaidSubscription(
     val expiresAt: Instant?,
     val autoRenewing: Boolean,
     val state: String,
-    val entitled: Boolean
+    val entitled: Boolean,
+    val coverage: List<app.mymusclemap.domain.schedule.VerifiedCoverageInterval> = emptyList(),
+    val coverageKnown: Boolean = false
 )
 
 /** Play Billing screen state. This is not an entitlement and does not grant Pro. */

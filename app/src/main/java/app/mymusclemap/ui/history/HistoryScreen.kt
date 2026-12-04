@@ -138,7 +138,8 @@ fun HistoryScreen(
     onOpenWorkout: (Long) -> Unit,
     onRequestDeleteWorkout: (Long) -> Unit,
     onDismissDeleteWorkout: () -> Unit,
-    onConfirmDeleteWorkout: () -> Unit
+    onConfirmDeleteWorkout: () -> Unit,
+    embedded: Boolean = false
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
@@ -163,11 +164,12 @@ fun HistoryScreen(
         Column(
             modifier = Modifier
                 .padding(innerPadding)
-                .statusBarsPadding()
+                .then(if (embedded) Modifier else Modifier.statusBarsPadding())
                 .fillMaxSize()
                 .padding(horizontal = AppDimens.screenPadding)
         ) {
             JournalHeader(
+                showTitle = !embedded,
                 onAdd = { navigateOnce("add", onAdd) },
                 onOpenImport = { navigateOnce("import", onOpenImport) }
             )
@@ -230,6 +232,7 @@ fun HistoryScreen(
 
 @Composable
 private fun JournalHeader(
+    showTitle: Boolean,
     onAdd: () -> Unit,
     onOpenImport: () -> Unit
 ) {
@@ -240,13 +243,17 @@ private fun JournalHeader(
             .defaultMinSize(minHeight = AppDimens.minTouch),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = stringResource(R.string.history_title),
-            style = AppTypeTokens.sectionTitle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        if (showTitle) {
+            Text(
+                text = stringResource(R.string.history_title),
+                style = AppTypeTokens.sectionTitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
         IconButton(
             onClick = onAdd,
             modifier = Modifier

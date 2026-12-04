@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.mymusclemap.R
+import app.mymusclemap.domain.workout.QuickStartOccurrence
 import app.mymusclemap.domain.workout.ScheduledWorkout
 import app.mymusclemap.domain.workout.TemplateListItem
 import app.mymusclemap.ui.theme.AppDimens
@@ -63,6 +64,8 @@ internal const val START_PICKER_CREATE = "workout-start-picker-create"
 internal const val START_PICKER_EMPTY = "workout-start-picker-empty"
 internal const val START_PICKER_LOCKED_HEADER = "workout-start-picker-locked-header"
 internal const val START_PICKER_EXPLORE = "workout-start-picker-explore-pro"
+internal const val START_PICKER_RESUME = "workout-quick-resume"
+internal const val START_PICKER_PLAN = "workout-quick-plan"
 
 internal fun startPickerRowTag(id: Long): String = "workout-start-picker-row-$id"
 internal fun startPickerLockedRowTag(id: Long): String = "workout-start-picker-locked-$id"
@@ -82,7 +85,12 @@ fun WorkoutStartPickerSheet(
     onStartScheduled: (ScheduledWorkout) -> Unit = {},
     onContinueScheduled: (ScheduledWorkout) -> Unit = {},
     lockedTemplates: List<TemplateListItem> = emptyList(),
-    onExplorePro: () -> Unit = {}
+    onExplorePro: () -> Unit = {},
+    resumeAvailable: Boolean = false,
+    onResume: () -> Unit = {},
+    occurrences: List<QuickStartOccurrence> = emptyList(),
+    onStartOccurrence: (QuickStartOccurrence) -> Unit = {},
+    onOpenPlan: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val keyboard = LocalSoftwareKeyboardController.current
@@ -119,6 +127,56 @@ fun WorkoutStartPickerSheet(
                 modifier = Modifier.testTag(START_PICKER_TITLE)
             )
             Spacer(Modifier.height(AppDimens.itemGap))
+            if (resumeAvailable) {
+                ScheduledQuickStartRow(
+                    name = stringResource(R.string.quick_start_resume),
+                    meta = stringResource(R.string.schedule_status_in_progress),
+                    actionLabel = stringResource(R.string.action_continue),
+                    enabled = !starting,
+                    testTag = START_PICKER_RESUME,
+                    onClick = {
+                        if (starting || selected) {
+                            return@ScheduledQuickStartRow
+                        }
+                        selected = true
+                        onResume()
+                    }
+                )
+                Spacer(Modifier.height(AppDimens.itemGap))
+            }
+            if (occurrences.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.quick_start_today_section),
+                    style = AppTypeTokens.sectionKicker,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(START_PICKER_TODAY_SECTION)
+                )
+                Spacer(Modifier.height(AppDimens.headerStackGap))
+                occurrences.forEach { item ->
+                    val source = if (item.manual) {
+                        stringResource(R.string.quick_start_manual)
+                    } else {
+                        item.scheduleName ?: stringResource(R.string.quick_start_recurring)
+                    }
+                    ScheduledQuickStartRow(
+                        name = item.templateName,
+                        meta = source,
+                        actionLabel = stringResource(
+                            if (item.inProgress) R.string.action_continue else R.string.action_start_workout
+                        ),
+                        enabled = !starting && !resumeAvailable,
+                        testTag = "workout-quick-${item.key}",
+                        onClick = {
+                            if (starting || selected || resumeAvailable) {
+                                return@ScheduledQuickStartRow
+                            }
+                            selected = true
+                            onStartOccurrence(item)
+                        }
+                    )
+                }
+                Spacer(Modifier.height(AppDimens.itemGap))
+            }
             val hasToday = todayPlanned.isNotEmpty() || todayInProgress.isNotEmpty()
             val hasPlans = templates.isNotEmpty() || lockedTemplates.isNotEmpty()
             if (hasToday) {
@@ -181,7 +239,21 @@ fun WorkoutStartPickerSheet(
                     Spacer(Modifier.height(AppDimens.itemGap))
                 }
             }
-            if (!hasPlans && !hasToday) {
+            TextButton(
+                onClick = {
+                    if (selected) {
+                        return@TextButton
+                    }
+                    selected = true
+                    onOpenPlan()
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = AppDimens.minTouch)
+                    .testTag(START_PICKER_PLAN)
+            ) {
+                Text(stringResource(R.string.quick_start_open_plan))
+            }
+            if (!hasPlans && !hasToday && occurrences.isEmpty() && !resumeAvailable) {
                 Text(
                     text = stringResource(R.string.workout_start_picker_empty),
                     style = AppTypeTokens.statSecondary,

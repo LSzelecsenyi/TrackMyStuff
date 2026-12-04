@@ -11,12 +11,15 @@ data class CalendarCell(
     val isToday: Boolean,
     val completedWorkoutCount: Int,
     val plannedWorkoutCount: Int = 0,
-    val isFuture: Boolean
+    val isFuture: Boolean,
+    val markOverride: CalendarWorkoutMark? = null,
+    val progressLabel: String? = null
 ) {
     val hasCompletedWorkout: Boolean get() = completedWorkoutCount > 0
     val hasPlannedWorkout: Boolean get() = plannedWorkoutCount > 0
 
     fun workoutMark(): CalendarWorkoutMark {
+        markOverride?.let { return it }
         return when {
             hasCompletedWorkout -> CalendarWorkoutMark.Completed
             hasPlannedWorkout -> CalendarWorkoutMark.Planned

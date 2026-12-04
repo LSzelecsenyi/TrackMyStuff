@@ -90,6 +90,9 @@ class ScheduledWorkoutRepository(
         if (existing.cancelledAt != null) {
             return RescheduleWorkoutResult.NotFound
         }
+        if (existing.activationId != null || existing.slotId != null || existing.nominalDate != null) {
+            return RescheduleWorkoutResult.NotFound
+        }
         if (sessionDao.getSessionIdByScheduledWorkoutId(id) != null) {
             return RescheduleWorkoutResult.LinkedToSession
         }

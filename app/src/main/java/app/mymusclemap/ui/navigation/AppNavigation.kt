@@ -35,6 +35,11 @@ object AppRoutes {
     const val REPORT_DETAIL = "report_detail"
     const val REPORT_DETAIL_PATTERN = "report_detail?kind={kind}&start={start}"
     const val LIBRARY = "library"
+    const val PLAN = "plan"
+    const val SCHEDULE_EDITOR = "schedule_editor"
+    const val SCHEDULE_EDITOR_PATTERN = "schedule_editor?scheduleId={scheduleId}"
+    const val PROGRESS = "progress"
+    const val PROGRESS_HOME = "progress_home"
     const val EXERCISES = "exercises"
     const val EXERCISE_EDITOR = "exercise_editor"
     const val EXERCISE_EDITOR_PATTERN = "exercise_editor?exerciseId={exerciseId}"
@@ -76,8 +81,8 @@ object AppNavigation {
     val rootTabs: List<RootTab> = listOf(
         RootTab(AppRoutes.OVERVIEW, R.string.nav_dashboard),
         RootTab(AppRoutes.LIBRARY, R.string.nav_library),
-        RootTab(AppRoutes.STATISTICS_GRAPH, R.string.statistics_title),
-        RootTab(AppRoutes.JOURNAL, R.string.nav_journal)
+        RootTab(AppRoutes.PLAN, R.string.nav_plan),
+        RootTab(AppRoutes.PROGRESS, R.string.nav_progress)
     )
 
     private val rootRoutes: Set<String> = rootTabs.map { it.route }.toSet()
@@ -85,6 +90,8 @@ object AppNavigation {
     private val bottomBarRoutes: Set<String> = setOf(
         AppRoutes.OVERVIEW,
         AppRoutes.LIBRARY,
+        AppRoutes.PLAN,
+        AppRoutes.PROGRESS_HOME,
         AppRoutes.JOURNAL,
         AppRoutes.STATISTICS,
         AppRoutes.EXERCISES,
@@ -105,7 +112,11 @@ object AppNavigation {
 
     fun bottomTabRoute(route: String?): String? {
         return when (val canonical = canonicalRoute(route)) {
-            AppRoutes.STATISTICS, AppRoutes.STATISTICS_GRAPH -> AppRoutes.STATISTICS
+            AppRoutes.PROGRESS,
+            AppRoutes.PROGRESS_HOME,
+            AppRoutes.JOURNAL,
+            AppRoutes.STATISTICS,
+            AppRoutes.STATISTICS_GRAPH -> AppRoutes.PROGRESS
             AppRoutes.LIBRARY, AppRoutes.TEMPLATES, AppRoutes.EXERCISES -> AppRoutes.LIBRARY
             else -> canonical
         }
@@ -164,10 +175,12 @@ object AppNavigation {
     }
 
     fun openStatistics(currentRoute: String?): InternalNavigation {
+        val current = canonicalRoute(currentRoute)
+        val onProgress = current == AppRoutes.PROGRESS || current == AppRoutes.PROGRESS_HOME
         return InternalNavigation(
-            targetRoute = AppRoutes.STATISTICS_GRAPH,
+            targetRoute = AppRoutes.PROGRESS,
             backTarget = AppRoutes.OVERVIEW,
-            shouldPush = shouldNavigate(currentRoute, AppRoutes.STATISTICS_GRAPH)
+            shouldPush = !onProgress && shouldNavigate(currentRoute, AppRoutes.PROGRESS)
         )
     }
 
@@ -210,15 +223,16 @@ object AppNavigation {
     fun openWorkoutImport(currentRoute: String?): InternalNavigation {
         return InternalNavigation(
             targetRoute = AppRoutes.WORKOUT_IMPORT,
-            backTarget = AppRoutes.JOURNAL,
+            backTarget = AppRoutes.PROGRESS_HOME,
             shouldPush = shouldNavigate(currentRoute, AppRoutes.WORKOUT_IMPORT)
         )
     }
 
     fun openWorkoutDetail(currentRoute: String?): InternalNavigation {
         val back = when (canonicalRoute(currentRoute)) {
-            AppRoutes.OVERVIEW, AppRoutes.JOURNAL -> canonicalRoute(currentRoute)!!
-            else -> AppRoutes.JOURNAL
+            AppRoutes.OVERVIEW -> AppRoutes.OVERVIEW
+            AppRoutes.JOURNAL, AppRoutes.PROGRESS, AppRoutes.PROGRESS_HOME -> AppRoutes.PROGRESS_HOME
+            else -> AppRoutes.PROGRESS_HOME
         }
         return InternalNavigation(
             targetRoute = AppRoutes.WORKOUT_DETAIL,
@@ -254,6 +268,9 @@ object AppNavigation {
     fun backFromRootTab(currentRoute: String?): String? {
         return when (canonicalRoute(currentRoute)) {
             AppRoutes.LIBRARY,
+            AppRoutes.PLAN,
+            AppRoutes.PROGRESS,
+            AppRoutes.PROGRESS_HOME,
             AppRoutes.JOURNAL,
             AppRoutes.STATISTICS,
             AppRoutes.STATISTICS_GRAPH -> AppRoutes.OVERVIEW

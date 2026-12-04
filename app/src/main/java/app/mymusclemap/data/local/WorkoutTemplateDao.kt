@@ -16,6 +16,9 @@ abstract class WorkoutTemplateDao {
     @Query("SELECT * FROM workout_templates WHERE archived = 0 ORDER BY name COLLATE NOCASE ASC, id ASC")
     abstract fun observeActive(): Flow<List<WorkoutTemplateEntity>>
 
+    @Query("SELECT * FROM workout_templates WHERE archived = 0 ORDER BY name COLLATE NOCASE ASC, id ASC")
+    abstract suspend fun activeTemplates(): List<WorkoutTemplateEntity>
+
     @Query("SELECT * FROM workout_templates WHERE archived = 1 ORDER BY name COLLATE NOCASE ASC, id ASC")
     abstract fun observeArchived(): Flow<List<WorkoutTemplateEntity>>
 

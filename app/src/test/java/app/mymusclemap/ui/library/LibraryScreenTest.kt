@@ -46,6 +46,7 @@ class LibraryScreenTest {
         composeRule.onNodeWithTag(PLANS).assertIsDisplayed()
         composeRule.onNodeWithTag(EXERCISES).assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.templates_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.schedules_title)).assertDoesNotExist()
         composeRule.onNodeWithTag(LIBRARY_TAB_EXERCISES).performClick()
         composeRule.onNodeWithTag(EXERCISES).assertIsDisplayed()
         composeRule.onNodeWithTag(PLANS).assertDoesNotExist()
@@ -111,6 +112,19 @@ class LibraryScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(EXERCISES).assertIsDisplayed()
         composeRule.onNodeWithTag(PLANS).assertDoesNotExist()
+    }
+
+    @Test
+    fun libraryIsNotARootForSchedules() {
+        org.junit.Assert.assertEquals(
+            listOf(
+                AppRoutes.OVERVIEW,
+                AppRoutes.LIBRARY,
+                AppRoutes.PLAN,
+                AppRoutes.PROGRESS
+            ),
+            app.mymusclemap.ui.navigation.AppNavigation.rootTabs.map { it.route }
+        )
     }
 
     private companion object {

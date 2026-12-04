@@ -19,7 +19,9 @@ record StoredPlaySubscription(
         UUID linkedUserId,
         String orderId,
         Instant updatedAt,
-        boolean claimBlocked
+        boolean claimBlocked,
+        Instant grantedAt,
+        String previousTokenHash
 ) {
 }
 
@@ -31,6 +33,8 @@ interface PlaySubscriptionRepository {
      * The caller decides whether to re-read Play; this lookup does not write.
      */
     Optional<StoredPlaySubscription> findLinked(UUID userId);
+
+    List<StoredPlaySubscription> findAllLinked(UUID userId);
 
     StoredPlaySubscription save(StoredPlaySubscription subscription);
 

@@ -5,10 +5,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.mymusclemap.R
+import app.mymusclemap.domain.calendar.CalendarWorkoutMark
+import app.mymusclemap.testString
 import app.mymusclemap.domain.calendar.MonthGridCalculator
 import app.mymusclemap.domain.workout.WeeklyGoalLogic
 import app.mymusclemap.domain.workout.WeeklyGoalRevision
@@ -94,6 +99,64 @@ class OverviewCalendarLayoutTest {
         assertEquals(360f / 7f, width, 2f)
         for (index in 1 until tops.size) {
             assertEquals(tops[index - 1].right.value, tops[index].left.value, 1.5f)
+        }
+    }
+
+    @Test
+    fun weekRowShowsSharedMarksWithoutASchedulingCounter() {
+        renderMarked(expanded = false)
+        composeRule.onAllNodesWithTag("calendar-planned-outline", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithTag("calendar-completed-fill", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithTag("plan-calendar-count", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithTag("calendar-week-day").assertCountEquals(7)
+        composeRule.onNodeWithTag("overview-calendar-pager").assertExists()
+        composeRule.onNodeWithTag("dashboard_calendar").assertExists()
+    }
+
+    @Test
+    fun monthGridShowsSharedMarksAndKeepsMonthNavigation() {
+        var months = 0
+        renderMarked(expanded = true, onNext = { months += 1 }, onPrevious = { months -= 1 })
+        composeRule.onNodeWithTag("calendar-month-grid").assertExists()
+        composeRule.onAllNodesWithTag("calendar-planned-outline", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithTag("calendar-completed-fill", useUnmergedTree = true).assertCountEquals(1)
+        composeRule.onAllNodesWithTag("plan-calendar-count", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onNode(hasContentDescription(testString(R.string.calendar_next_month))).performClick()
+        assertEquals(1, months)
+    }
+
+    private fun renderMarked(
+        expanded: Boolean,
+        onNext: () -> Unit = {},
+        onPrevious: () -> Unit = {}
+    ) {
+        val month = YearMonth.from(today)
+        val marked = MonthGridCalculator.grid(month, today).let { grid ->
+            grid.copy(
+                cells = grid.cells.map { cell ->
+                    when (cell.date) {
+                        today -> cell.copy(markOverride = CalendarWorkoutMark.Planned)
+                        today.minusDays(1) -> cell.copy(markOverride = CalendarWorkoutMark.Completed)
+                        else -> cell.copy(markOverride = CalendarWorkoutMark.None)
+                    }
+                }
+            )
+        }
+        composeRule.setContent {
+            WeightTrackerThemeForPreview {
+                OverviewCalendar(
+                    monthGrid = marked,
+                    displayedMonth = month,
+                    today = today,
+                    selectedDate = today,
+                    onDisplayedMonthChange = {},
+                    onPreviousMonth = onPrevious,
+                    onNextMonth = onNext,
+                    onDayClick = {},
+                    modifier = Modifier.layoutWidth(360.dp),
+                    startExpanded = expanded
+                )
+            }
         }
     }
 

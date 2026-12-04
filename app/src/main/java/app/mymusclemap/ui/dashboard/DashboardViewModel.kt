@@ -3,6 +3,7 @@ package app.mymusclemap.ui.dashboard
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.mymusclemap.data.repository.OnboardingRepository
+import app.mymusclemap.data.repository.PlanCalendarReadings
 import app.mymusclemap.data.repository.ScheduledWorkoutRepository
 import app.mymusclemap.data.repository.WeightRepository
 import app.mymusclemap.data.repository.WorkoutSessionRepository
@@ -25,6 +26,8 @@ import app.mymusclemap.domain.WeightParseError
 import app.mymusclemap.domain.WeightParser
 import app.mymusclemap.domain.calendar.MonthGrid
 import app.mymusclemap.domain.calendar.MonthGridCalculator
+import app.mymusclemap.domain.schedule.PlanDayState
+import app.mymusclemap.domain.schedule.SchedulingAccess
 import app.mymusclemap.domain.locale.LocalizedLabelOrder
 import app.mymusclemap.domain.exercise.MuscleGroup
 import app.mymusclemap.domain.muscleinsights.MuscleInsightsLogic
@@ -50,6 +53,7 @@ import app.mymusclemap.domain.workout.WorkoutSessionSummary
 import app.mymusclemap.ui.components.EditorUiState
 import app.mymusclemap.ui.components.UserMessage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -171,7 +175,8 @@ class DashboardViewModel(
     private val onboardingRepository: OnboardingRepository? = null,
     private val entitlements: FeatureEntitlements = OpenFeatureEntitlements,
     private val weeklyGoalRepository: WeeklyGoalRepository? = null,
-    private val unitSystem: StateFlow<UnitSystem> = MutableStateFlow(UnitSystem.METRIC)
+    private val unitSystem: StateFlow<UnitSystem> = MutableStateFlow(UnitSystem.METRIC),
+    private val planCalendar: PlanCalendarReadings? = null
 ) : ViewModel() {
     private val chartRange = MutableStateFlow(ChartRange.Days30)
     private val editor = MutableStateFlow<EditorUiState?>(null)
@@ -262,6 +267,27 @@ class DashboardViewModel(
         )
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val overviewMarks: Flow<Map<LocalDate, PlanDayState>?> =
+        if (planCalendar == null) {
+            flowOf(null)
+        } else {
+            combine(
+                displayedMonth,
+                dateProvider.observeToday(),
+                entitlements.changes()
+            ) { month, today, _ ->
+                Triple(month, today, SchedulingAccess.from(entitlements))
+            }.flatMapLatest { (month, today, access) ->
+                planCalendar.observe(
+                    MonthGridCalculator.gridStart(month),
+                    MonthGridCalculator.gridEnd(month),
+                    today,
+                    access
+                ).map { window -> window.days }
+            }
+        }
+
     private val scheduleSignals = combine(
         monthSchedules,
         daySchedules,
@@ -330,7 +356,9 @@ class DashboardViewModel(
             combine(completedCounts, dayWorkouts, weekSessions) { counts, workouts, week ->
                 SessionSignals(counts, workouts, week)
             },
-            combine(scheduleSignals, dateProvider.observeToday(), ::Pair)
+            combine(scheduleSignals, dateProvider.observeToday(), overviewMarks) { schedules, today, marks ->
+                Triple(schedules, today, marks)
+            }
         ) { items, chromeState, deleteConfirm, sessions, schedulesAndToday ->
             val schedules = schedulesAndToday.first
             val today = schedulesAndToday.second
@@ -348,7 +376,7 @@ class DashboardViewModel(
                     today = today,
                     completedWorkoutCounts = sessions.counts,
                     plannedWorkoutCounts = schedules.plannedCounts
-                ),
+                ).applyOverviewMarks(schedulesAndToday.third),
                 daySheet = chromeState.selectedDay?.let { date ->
                     DaySheetFactory.create(
                         date = date,
@@ -437,6 +465,22 @@ class DashboardViewModel(
                 previousToday = today
             }
         }
+    }
+
+    private fun MonthGrid.applyOverviewMarks(days: Map<LocalDate, PlanDayState>?): MonthGrid {
+        if (days == null) {
+            return this
+        }
+        return copy(
+            cells = cells.map { cell ->
+                val state = days[cell.date] ?: return@map cell
+                cell.copy(
+                    markOverride = state.mark,
+                    progressLabel = null,
+                    plannedWorkoutCount = (state.scheduled - state.completed).coerceAtLeast(0)
+                )
+            }
+        )
     }
 
     fun onChartRangeSelected(range: ChartRange) {
@@ -913,7 +957,8 @@ class DashboardViewModel(
                     StartWorkoutResult.TemplateNotFound,
                     StartWorkoutResult.ScheduleNotFound,
                     StartWorkoutResult.ScheduleNotOnToday,
-                    StartWorkoutResult.ScheduleTemplateMismatch -> {
+                    StartWorkoutResult.ScheduleTemplateMismatch,
+                    StartWorkoutResult.ScheduleSuspended -> {
                         userMessage.value = UserMessage.ScheduleTemplateNotFound
                     }
                     is StartWorkoutResult.InvalidBodyWeight -> {

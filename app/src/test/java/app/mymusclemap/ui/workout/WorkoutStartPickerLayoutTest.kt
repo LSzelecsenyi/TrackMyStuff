@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import app.mymusclemap.domain.workout.QuickStartOccurrence
 import app.mymusclemap.domain.workout.ScheduledWorkout
 import app.mymusclemap.domain.workout.SessionStatus
 import app.mymusclemap.domain.workout.TemplateListItem
@@ -156,6 +158,71 @@ class WorkoutStartPickerLayoutTest {
         assertTrue(manage.right <= 360.dp + 8.dp)
     }
 
+    @Test
+    fun quickActionsResumeAScheduledRowAndOpenPlanWithoutStartingIt() {
+        var resumed = 0
+        var plans = 0
+        var starts = 0
+        val planned = QuickStartOccurrence(
+            key = "r-5-11-2026-04-09",
+            templateId = 1,
+            templateName = "Pull",
+            scheduleName = "Strength",
+            manual = false,
+            materializedId = null,
+            activationId = 5,
+            slotId = 11,
+            nominalDate = java.time.LocalDate.of(2026, 4, 9),
+            sessionId = null,
+            inProgress = false
+        )
+        render(
+            templates = emptyList(),
+            occurrences = listOf(planned),
+            resumeAvailable = true,
+            onResume = { resumed += 1 },
+            onStartOccurrence = { starts += 1 },
+            onOpenPlan = { plans += 1 }
+        )
+        composeRule.onNodeWithTag(START_PICKER_RESUME).assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("workout-quick-r-5-11-2026-04-09").assertIsNotEnabled()
+        composeRule.onNodeWithText("Strength").assertIsDisplayed()
+        composeRule.onNodeWithTag(START_PICKER_PLAN).assertIsDisplayed()
+        assertEquals(1, resumed)
+        assertEquals(0, starts)
+        assertEquals(0, plans)
+    }
+
+    @Test
+    fun openPlanIsAvailableWhileAnActiveWorkoutBlocksScheduledStart() {
+        var plans = 0
+        var starts = 0
+        val planned = QuickStartOccurrence(
+            key = "r-5-11-2026-04-09",
+            templateId = 1,
+            templateName = "Pull",
+            scheduleName = "Strength",
+            manual = false,
+            materializedId = null,
+            activationId = 5,
+            slotId = 11,
+            nominalDate = java.time.LocalDate.of(2026, 4, 9),
+            sessionId = null,
+            inProgress = false
+        )
+        render(
+            templates = emptyList(),
+            occurrences = listOf(planned),
+            resumeAvailable = true,
+            onStartOccurrence = { starts += 1 },
+            onOpenPlan = { plans += 1 }
+        )
+        composeRule.onNodeWithTag("workout-quick-r-5-11-2026-04-09").assertIsNotEnabled()
+        composeRule.onNodeWithTag(START_PICKER_PLAN).performClick()
+        assertEquals(0, starts)
+        assertEquals(1, plans)
+    }
+
     private fun render(
         templates: List<TemplateListItem>,
         fontScale: Float = 1f,
@@ -163,7 +230,12 @@ class WorkoutStartPickerLayoutTest {
         onCreate: () -> Unit = {},
         onSelect: (TemplateListItem) -> Unit = {},
         todayPlanned: List<ScheduledWorkout> = emptyList(),
-        todayInProgress: List<ScheduledWorkout> = emptyList()
+        todayInProgress: List<ScheduledWorkout> = emptyList(),
+        occurrences: List<QuickStartOccurrence> = emptyList(),
+        resumeAvailable: Boolean = false,
+        onResume: () -> Unit = {},
+        onStartOccurrence: (QuickStartOccurrence) -> Unit = {},
+        onOpenPlan: () -> Unit = {}
     ) {
         composeRule.setContent {
             val density = LocalDensity.current
@@ -180,7 +252,12 @@ class WorkoutStartPickerLayoutTest {
                             onManageTemplates = onManage,
                             onCreateTemplate = onCreate,
                             todayPlanned = todayPlanned,
-                            todayInProgress = todayInProgress
+                            todayInProgress = todayInProgress,
+                            occurrences = occurrences,
+                            resumeAvailable = resumeAvailable,
+                            onResume = onResume,
+                            onStartOccurrence = onStartOccurrence,
+                            onOpenPlan = onOpenPlan
                         )
                     }
                 }

@@ -188,6 +188,7 @@ sealed class StartWorkoutResult {
     data object ScheduleTemplateMismatch : StartWorkoutResult()
     data object ScheduleAlreadyStarted : StartWorkoutResult()
     data object ScheduleNotOnToday : StartWorkoutResult()
+    data object ScheduleSuspended : StartWorkoutResult()
     data class InvalidBodyWeight(val error: app.mymusclemap.domain.WeightParseError) : StartWorkoutResult()
     data object PlanLocked : StartWorkoutResult()
 }

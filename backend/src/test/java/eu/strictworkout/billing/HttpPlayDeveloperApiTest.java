@@ -15,6 +15,7 @@ class HttpPlayDeveloperApiTest {
                   "acknowledgementState": "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED",
                   "latestOrderId": "GPA.1",
                   "linkedPurchaseToken": "previous-token",
+                  "startTime": "2026-01-15T00:00:00Z",
                   "externalAccountIdentifiers": {
                     "obfuscatedExternalAccountId": "1.account"
                   },
@@ -30,6 +31,7 @@ class HttpPlayDeveloperApiTest {
         assertEquals("ACTIVE", purchase.state());
         assertEquals("1.account", purchase.obfuscatedAccountId());
         assertEquals("previous-token", purchase.linkedPurchaseToken());
+        assertEquals(java.time.Instant.parse("2026-01-15T00:00:00Z"), purchase.startTime());
         assertEquals("strict_pro", purchase.lineItems().get(0).productId());
     }
 

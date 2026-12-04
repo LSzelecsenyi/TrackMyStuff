@@ -52,6 +52,8 @@ class WelcomeBackCoordinator(
         return PromotionalProEntitlement(expiresAt = expiresAt)
     }
 
+    fun storedGrant(): WelcomeBackRecord = storeFor(debugConfig()).current()
+
     suspend fun prepare() {
         val config = debugConfig()
         if (!config.usesSimulationStore) {

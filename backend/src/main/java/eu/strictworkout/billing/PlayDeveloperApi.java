@@ -18,8 +18,21 @@ record PlayPurchase(
         String orderId,
         List<PlayLineItem> lineItems,
         String obfuscatedAccountId,
-        String linkedPurchaseToken
+        String linkedPurchaseToken,
+        Instant startTime
 ) {
+    PlayPurchase(
+            String packageName,
+            String state,
+            String acknowledgementState,
+            String orderId,
+            List<PlayLineItem> lineItems,
+            String obfuscatedAccountId,
+            String linkedPurchaseToken
+    ) {
+        this(packageName, state, acknowledgementState, orderId, lineItems, obfuscatedAccountId, linkedPurchaseToken, null);
+    }
+
     PlayPurchase(
             String packageName,
             String state,
@@ -27,7 +40,7 @@ record PlayPurchase(
             String orderId,
             List<PlayLineItem> lineItems
     ) {
-        this(packageName, state, acknowledgementState, orderId, lineItems, null, null);
+        this(packageName, state, acknowledgementState, orderId, lineItems, null, null, null);
     }
 }
 

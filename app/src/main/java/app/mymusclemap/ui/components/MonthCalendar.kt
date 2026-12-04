@@ -329,7 +329,7 @@ private fun CalendarLegend() {
 }
 
 @Composable
-internal fun CalendarDayCell(
+fun CalendarDayCell(
     cell: CalendarCell,
     selected: Boolean,
     enabled: Boolean,
@@ -418,6 +418,19 @@ internal fun CalendarDayCell(
             textAlign = TextAlign.Center,
             maxLines = 1
         )
+        cell.progressLabel?.let { label ->
+            Text(
+                text = label,
+                style = AppTypeTokens.statCaption,
+                color = textColor,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (cell.isToday) 5.dp else 1.dp)
+                    .testTag("plan-calendar-count")
+            )
+        }
         if (cell.isToday) {
             Box(
                 modifier = Modifier
@@ -482,7 +495,7 @@ internal fun calendarDayChrome(
     }
 }
 
-internal fun weekdayOrder(): List<DayOfWeek> {
+fun weekdayOrder(): List<DayOfWeek> {
     return listOf(
         DayOfWeek.MONDAY,
         DayOfWeek.TUESDAY,

@@ -2,6 +2,7 @@ package app.mymusclemap.domain.schedule
 
 import app.mymusclemap.domain.entitlement.FeatureEntitlements
 import app.mymusclemap.domain.entitlement.WorkoutPlanAccess
+import app.mymusclemap.domain.workout.ScheduleCycleMode
 import app.mymusclemap.domain.workout.ScheduledWorkoutStatus
 import app.mymusclemap.domain.workout.SessionStatus
 import java.time.LocalDate
@@ -127,5 +128,11 @@ data class ProjectedOccurrence(
     val materializedId: Long?,
     val sessionId: Long?,
     val sessionStatus: SessionStatus?,
-    val status: ScheduledWorkoutStatus
+    val status: ScheduledWorkoutStatus,
+    val dayIndex: Int? = null,
+    val cycleMode: ScheduleCycleMode? = null,
+    val cycleLengthDays: Int? = null,
+    val skipped: Boolean = false,
+    val activationOpen: Boolean = false,
+    val plannedEndsOn: LocalDate? = null
 )

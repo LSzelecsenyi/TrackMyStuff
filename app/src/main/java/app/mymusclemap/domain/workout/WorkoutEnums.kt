@@ -55,11 +55,16 @@ enum class ScheduleCycleMode {
     }
 }
 
-/** Why an activation period stopped. Null while the period is still open. */
+/**
+ * Why an activation period stopped. Null while the period is still open.
+ * [COMPLETED] is the planned end date passing. It is not a user cancellation
+ * and it is not an entitlement loss.
+ */
 enum class ScheduleStopReason {
     USER,
     ENTITLEMENT,
-    SUPERSEDED
+    SUPERSEDED,
+    COMPLETED
 }
 
 enum class TemplateFieldError {

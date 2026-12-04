@@ -185,6 +185,9 @@ final class HttpPlayDeveloperApi implements PlayDeveloperApi {
             obfuscated = value.isBlank() ? null : value;
         }
         String linked = body.optString("linkedPurchaseToken", "");
+        Instant startTime = body.has("startTime") && !body.isNull("startTime")
+                ? Instant.parse(body.getString("startTime"))
+                : null;
         return new PlayPurchase(
                 packageName,
                 state,
@@ -192,7 +195,8 @@ final class HttpPlayDeveloperApi implements PlayDeveloperApi {
                 body.optString("latestOrderId", ""),
                 lines,
                 obfuscated,
-                linked.isBlank() ? null : linked
+                linked.isBlank() ? null : linked,
+                startTime
         );
     }
 
