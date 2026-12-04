@@ -484,6 +484,18 @@ class WorkoutScheduleBackupTest {
                     cycleLengthDays = 7,
                     createdAt = 8,
                     openScheduleId = null
+                ),
+                WorkoutScheduleActivationEntity(
+                    id = 9,
+                    scheduleId = 2,
+                    startsOn = "2025-06-02",
+                    plannedEndsOn = "2025-06-29",
+                    stoppedOn = "2025-06-30",
+                    stopReason = "COMPLETED",
+                    cycleMode = "WEEKLY",
+                    cycleLengthDays = 7,
+                    createdAt = 11,
+                    openScheduleId = null
                 )
             ),
             schedulingEntitlementLedger = listOf(

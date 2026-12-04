@@ -126,6 +126,16 @@ class SchedulingAdherenceTest {
     }
 
     @Test
+    fun twoCompletedAndOneSkippedUseADenominatorOfTwo() {
+        val summary = summarize(listOf(done(monday), done(wednesday), skipped(thursday)))
+        assertEquals(2, summary.scheduledCount)
+        assertEquals(2, summary.completedCount)
+        assertEquals(0, summary.missedCount)
+        assertEquals(1, summary.skippedCount)
+        assertEquals(100, summary.percent)
+    }
+
+    @Test
     fun twoCompletedAndOnePastInProgressAreSixtySevenPercent() {
         val summary = summarize(
             listOf(done(monday), done(wednesday), open(thursday, SessionStatus.IN_PROGRESS))

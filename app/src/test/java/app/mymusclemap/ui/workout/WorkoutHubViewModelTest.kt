@@ -11,7 +11,11 @@ import app.mymusclemap.data.repository.ScheduledWorkoutRepository
 import app.mymusclemap.data.repository.WeightRepository
 import app.mymusclemap.data.repository.WorkoutSessionRepository
 import app.mymusclemap.data.repository.WorkoutTemplateRepository
+import app.mymusclemap.domain.entitlement.AppFeature
+import app.mymusclemap.domain.entitlement.FeatureEntitlements
 import app.mymusclemap.domain.entitlement.FreeAccessDecision
+import app.mymusclemap.domain.entitlement.OpenFeatureEntitlements
+import app.mymusclemap.domain.entitlement.SelectiveFeatureEntitlements
 import app.mymusclemap.domain.entitlement.FreeAccessLogic
 import app.mymusclemap.domain.entitlement.FreeAccessPhase
 import app.mymusclemap.domain.entitlement.FreeAccessState
@@ -29,6 +33,8 @@ import app.mymusclemap.domain.exercise.WeightInterpretation
 import app.mymusclemap.domain.workout.BodyWeightSource
 import app.mymusclemap.domain.workout.PlannedLoadKind
 import app.mymusclemap.domain.workout.PlannedSetDraft
+import app.mymusclemap.domain.workout.QuickStartOccurrence
+import app.mymusclemap.domain.workout.ScheduledWorkout
 import app.mymusclemap.domain.workout.ScheduleWorkoutResult
 import app.mymusclemap.domain.workout.StartWorkoutResult
 import app.mymusclemap.domain.workout.TemplateDraft
@@ -662,9 +668,88 @@ class WorkoutHubViewModelTest {
         assertEquals(StartWorkoutResult.AlreadyActive, sessions().start(templateId, stored.id))
     }
 
+    @Test
+    fun freeHubStartsAndResumesAnUnscheduledWorkout() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Push – Kondipark", exerciseId)
+        val viewModel = hubViewModel(entitlements = SelectiveFeatureEntitlements(emptySet()))
+        viewModel.uiState.first { it.templates.size == 1 }
+        viewModel.onPrimaryWorkoutAction()
+        viewModel.chooseTemplate(viewModel.uiState.value.templates.single())
+        val started = viewModel.uiState.first { it.startedSessionId != null }
+        assertEquals(templateId, sessions().getAggregate(started.startedSessionId!!)!!.session.templateId)
+        assertNull(started.lockedFeature)
+        viewModel.consumeStartedSession()
+        viewModel.resumeActive()
+        assertEquals(started.startedSessionId, viewModel.uiState.first { it.startedSessionId != null }.startedSessionId)
+    }
+
+    @Test
+    fun freeHubStillOffersATemplateThatIsAlsoScheduledToday() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Pull Day", exerciseId)
+        (scheduled().schedule(templateId, today) as ScheduleWorkoutResult.Scheduled)
+        val viewModel = hubViewModel(
+            entitlements = SelectiveFeatureEntitlements(emptySet()),
+            scheduling = app.mymusclemap.data.repository.SchedulingRepository(database.schedulingDao())
+        )
+        viewModel.onPrimaryWorkoutAction()
+        val state = viewModel.uiState.first { it.pickerVisible && it.templates.any { item -> item.template.id == templateId } }
+        assertTrue(state.quickStarts.isEmpty())
+        viewModel.chooseTemplate(state.templates.single { it.template.id == templateId })
+        val started = viewModel.uiState.first { it.startedSessionId != null }.startedSessionId!!
+        val session = sessions().getAggregate(started)!!.session
+        assertEquals(templateId, session.templateId)
+        assertNull(session.scheduledWorkoutId)
+        assertNull(viewModel.uiState.value.lockedFeature)
+    }
+
+    @Test
+    fun freeHubLocksAScheduledStartAndStillResumesOneInProgress() = runTest {
+        val viewModel = hubViewModel(entitlements = SelectiveFeatureEntitlements(emptySet()))
+        viewModel.uiState.first { !it.loading }
+        viewModel.onPrimaryWorkoutAction()
+        viewModel.startScheduled(
+            ScheduledWorkout(
+                id = 4,
+                scheduledDate = today,
+                templateId = 1,
+                templateName = "Push",
+                exerciseCount = 1,
+                plannedSetCount = 1,
+                templateArchived = false,
+                sessionId = null,
+                sessionStatus = null,
+                createdAt = 1
+            )
+        )
+        assertEquals(AppFeature.AdvancedPlanning, viewModel.uiState.value.lockedFeature)
+        assertNull(viewModel.uiState.value.startedSessionId)
+        viewModel.consumeLockedFeature()
+        viewModel.onPrimaryWorkoutAction()
+        viewModel.startQuick(
+            QuickStartOccurrence(
+                key = "resume",
+                templateId = 1,
+                templateName = "Push",
+                scheduleName = "Strength",
+                manual = false,
+                materializedId = 4,
+                activationId = 2,
+                slotId = 3,
+                nominalDate = today,
+                sessionId = 8,
+                inProgress = true
+            )
+        )
+        assertEquals(8L, viewModel.uiState.first { it.startedSessionId != null }.startedSessionId)
+        assertNull(viewModel.uiState.value.lockedFeature)
+    }
+
     private fun hubViewModel(
         sessionRepository: WorkoutSessionRepository = sessions(),
         dateProvider: app.mymusclemap.domain.DateProvider = FixedDateProvider(today),
+        entitlements: FeatureEntitlements = OpenFeatureEntitlements,
         accessDecisions: Flow<FreeAccessDecision> = flowOf(FreeAccessLogic.unknown()),
         scheduling: app.mymusclemap.data.repository.SchedulingRepository? = null,
         occurrenceEdits: app.mymusclemap.data.repository.ScheduleOccurrenceEdits =
@@ -681,6 +766,7 @@ class WorkoutHubViewModelTest {
                 Clock.fixed(today.atTime(12, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC)
             ),
             dateProvider,
+            entitlements = entitlements,
             accessDecisions = accessDecisions,
             scheduling = scheduling,
             occurrenceEdits = occurrenceEdits

@@ -192,6 +192,10 @@ class PlanCalendarViewModel(
             startedSessionId.value = sessionId
             return
         }
+        if (!uiState.value.canPlan) {
+            notice.value = PlanCalendarNotice.ReadOnly
+            return
+        }
         if (row.skipped || row.status != ScheduledWorkoutStatus.PLANNED || row.templateId == null) {
             return
         }

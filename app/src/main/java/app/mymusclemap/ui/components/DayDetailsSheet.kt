@@ -38,6 +38,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -83,6 +84,7 @@ import java.time.LocalDate
 internal const val DAY_DETAILS_SHEET = "day-details-sheet"
 internal const val DAY_SHEET_CLOSE = "day-sheet-close"
 internal const val DAY_SHEET_SCHEDULE_ACTION = "day-sheet-schedule-action"
+internal const val DAY_SHEET_OPEN_PLAN = "day-sheet-open-plan"
 internal const val DAY_SHEET_WEIGHT_INPUT = "day-sheet-weight-input"
 internal const val DAY_SHEET_WEIGHT_SAVE = "day-sheet-weight-save"
 internal const val DAY_SHEET_WEIGHT_EDIT = "day-sheet-weight-edit"
@@ -115,6 +117,7 @@ fun DayDetailsSheet(
     onReschedule: (ScheduledWorkout) -> Unit,
     onUnschedule: (ScheduledWorkout) -> Unit,
     onDismiss: () -> Unit,
+    onOpenPlan: (() -> Unit)? = null,
     busy: Boolean = false
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -181,6 +184,37 @@ fun DayDetailsSheet(
                         )
                         if (index != state.workouts.lastIndex) {
                             DaySheetDivider()
+                        }
+                    }
+                }
+                if (state.planLabels.isNotEmpty()) {
+                    Spacer(Modifier.height(AppDimens.itemGap))
+                    DaySheetSectionHeading(
+                        title = stringResource(R.string.day_sheet_plan_heading),
+                        count = state.planLabels.size
+                    )
+                    state.planLabels.forEachIndexed { index, name ->
+                        Text(
+                            text = name,
+                            style = AppTypeTokens.sectionSubtitle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = AppDimens.minTouch)
+                                .testTag("day-sheet-plan-$index")
+                        )
+                        if (index != state.planLabels.lastIndex) {
+                            DaySheetDivider()
+                        }
+                    }
+                    if (onOpenPlan != null) {
+                        TextButton(
+                            onClick = onOpenPlan,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = AppDimens.minTouch)
+                                .testTag(DAY_SHEET_OPEN_PLAN)
+                        ) {
+                            Text(stringResource(R.string.day_sheet_open_plan))
                         }
                     }
                 }

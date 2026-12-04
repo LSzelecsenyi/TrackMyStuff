@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +51,7 @@ internal const val SCHEDULE_EDITOR_SAVE = "schedule-editor-save"
 internal const val SCHEDULE_EDITOR_BACK = "schedule-editor-back"
 internal const val SCHEDULE_EDITOR_EMPTY = "schedule-editor-empty"
 internal const val SCHEDULE_EDITOR_COPY = "schedule-editor-copy"
+internal const val SCHEDULE_EDITOR_UPGRADE = "schedule-editor-upgrade"
 internal const val SCHEDULE_EDITOR_GEOMETRY = "schedule-editor-geometry"
 
 internal fun scheduleEditorModeTag(mode: ScheduleCycleMode): String = "schedule-editor-mode-${mode.name}"
@@ -82,6 +84,7 @@ fun ScheduleCycleEditorScreen(
     onDismissWeekReplace: () -> Unit,
     onDismissGeometry: () -> Unit,
     onMessageConsumed: () -> Unit,
+    onExplorePro: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -126,6 +129,7 @@ fun ScheduleCycleEditorScreen(
         LazyColumn(
             modifier = Modifier
                 .padding(innerPadding)
+                .statusBarsPadding()
                 .padding(horizontal = AppDimens.screenPadding)
                 .fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(AppDimens.itemGap)
@@ -151,15 +155,33 @@ fun ScheduleCycleEditorScreen(
             }
             if (!state.canManage) {
                 item {
-                    Text(
-                        text = stringResource(R.string.schedules_read_only),
-                        style = AppTypeTokens.statCaption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column {
+                        Text(
+                            text = stringResource(R.string.schedules_read_only),
+                            style = AppTypeTokens.statCaption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag(SCHEDULE_READ_ONLY)
+                        )
+                        TextButton(
+                            onClick = onExplorePro,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = AppDimens.minTouch)
+                                .testTag(SCHEDULE_EDITOR_UPGRADE)
+                        ) {
+                            Text(stringResource(R.string.timed_set_explore_pro))
+                        }
+                    }
                 }
             }
             item {
                 val modes = ScheduleCycleMode.entries
+                if (!state.canManage) {
+                    Text(
+                        text = stringResource(state.draft.mode.editorLabelRes()),
+                        style = AppTypeTokens.sectionTitle,
+                        modifier = Modifier.testTag(scheduleEditorModeTag(state.draft.mode))
+                    )
+                } else {
                 SegmentedControl(
                     options = modes.map { stringResource(it.editorLabelRes()) },
                     selectedIndex = modes.indexOf(state.draft.mode),
@@ -167,6 +189,7 @@ fun ScheduleCycleEditorScreen(
                     optionTestTags = modes.map { scheduleEditorModeTag(it) },
                     compact = true
                 )
+                }
             }
             if (state.draft.mode == ScheduleCycleMode.CUSTOM) {
                 item {
@@ -310,15 +333,19 @@ private fun LengthControl(length: Int, enabled: Boolean, onStep: (Int) -> Unit) 
             style = AppTypeTokens.sectionTitle,
             modifier = Modifier.weight(1f)
         )
-        TextButton(onClick = { onStep(-1) }, enabled = enabled) {
-            Text("−")
+        if (enabled) {
+            TextButton(onClick = { onStep(-1) }) {
+                Text("−")
+            }
         }
         Text(
             text = stringResource(R.string.schedule_editor_length_value, length),
             style = AppTypeTokens.statValue
         )
-        TextButton(onClick = { onStep(1) }, enabled = enabled) {
-            Text("+")
+        if (enabled) {
+            TextButton(onClick = { onStep(1) }) {
+                Text("+")
+            }
         }
     }
 }

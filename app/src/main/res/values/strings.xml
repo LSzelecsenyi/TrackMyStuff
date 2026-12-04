@@ -145,6 +145,7 @@
     <string name="plan_calendar_remove_message">This one-off workout is removed from the selected day.</string>
     <string name="plan_calendar_saved">Saved</string>
     <string name="plan_calendar_read_only">Scheduling changes need Pro.</string>
+    <string name="plan_calendar_locked">Completed workouts stay on the calendar. Scheduling and changing planned workouts needs Pro.</string>
     <string name="plan_calendar_rejected">This workout cannot be changed.</string>
     <string name="plan_calendar_duplicate">That workout is already on this day.</string>
     <string name="calendar_show_month">Show month</string>
@@ -414,7 +415,7 @@
     <string name="schedules_title">Schedules</string>
     <string name="schedules_empty_title">No schedules yet</string>
     <string name="schedules_empty_body">Create a schedule to save a workout rotation. It stays inactive until you start it.</string>
-    <string name="schedules_empty_read_only">Saved schedules will appear here. Creating one needs Pro.</string>
+    <string name="schedules_empty_read_only">A saved schedule will show up here.</string>
     <string name="schedules_create">Create schedule</string>
     <string name="schedules_create_title">New schedule</string>
     <string name="schedules_rename_title">Rename schedule</string>
@@ -453,7 +454,8 @@
     <string name="schedules_delete_message">%1$s will leave this list. Past workouts and history stay.</string>
     <string name="schedules_delete_active_title">This schedule is active</string>
     <string name="schedules_delete_active_message">Stop the schedule before deleting it. Deleting an active schedule is not available yet.</string>
-    <string name="schedules_read_only">You can view saved schedules. Creating, renaming, duplicating, and deleting them needs Pro.</string>
+    <string name="schedules_read_only">Saved schedules stay here. Creating, renaming, copying, editing, and activating them needs Pro. You can still stop or delete one.</string>
+    <string name="schedules_reactivate_hint">These schedules stayed stopped. Activate one when you want it to run again.</string>
     <string name="schedules_created">Schedule created.</string>
     <string name="schedules_renamed">Schedule renamed.</string>
     <string name="schedules_duplicated">Schedule duplicated.</string>
@@ -900,6 +902,8 @@
     <string name="day_sheet_close">Close</string>
     <string name="day_sheet_completed_heading">Completed workouts</string>
     <string name="day_sheet_scheduled_heading">Scheduled workouts</string>
+    <string name="day_sheet_plan_heading">On your plan</string>
+    <string name="day_sheet_open_plan">Open in Plan</string>
     <string name="day_sheet_completed_workout">Completed workout</string>
     <string name="day_sheet_scheduled_workout">Scheduled workout</string>
     <string name="action_schedule_workout">+ Schedule workout</string>
@@ -1345,10 +1349,16 @@
     <string name="pro_info_plans_existing_stay">Existing plans stay available</string>
     <string name="pro_info_plans_unlimited">Unlimited new workout plans on Pro</string>
     <string name="pro_info_scheduling_title">Schedule workouts on your calendar</string>
-    <string name="pro_info_scheduling_body">Logging workouts and viewing history stay free. Pro lets you schedule and reschedule workouts. Workouts you already scheduled stay on the calendar and in your history.</string>
+    <string name="pro_info_scheduling_body">Logging workouts and viewing history stay free. Pro adds recurring schedules and the planning calendar. Saved schedules remain when Pro ends, and buying Pro again does not restart them.</string>
     <string name="pro_info_scheduling_schedule">Schedule a workout</string>
     <string name="pro_info_scheduling_reschedule">Reschedule a planned workout</string>
     <string name="pro_info_scheduling_history_stays">Scheduled history stays intact</string>
+    <string name="pro_info_scheduling_recurring">Recurring workouts</string>
+    <string name="pro_info_scheduling_cycles">Weekly, A/B, and custom cycles</string>
+    <string name="pro_info_scheduling_multiple">More than one schedule</string>
+    <string name="pro_info_scheduling_adjust">Move, replace, or skip a single date</string>
+    <string name="pro_info_scheduling_calendar">Planning calendar</string>
+    <string name="pro_info_scheduling_adherence">Scheduling adherence in Statistics and Reports</string>
     <string name="pro_feature_advanced_body_measurements">Additional body measurements</string>
     <string name="pro_info_body_measurements_title">Track more body measurements</string>
     <string name="pro_info_body_measurements_body">Weight and waist stay available. Pro adds body fat, chest, upper arm, thigh, and hips. Measurements you already saved stay visible, and you can still edit or delete them.</string>

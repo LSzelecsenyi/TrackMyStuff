@@ -32,4 +32,23 @@ object StartWorkoutGrouping {
             locked = active.filter { !decision.planAccessible(it.template.id) }
         )
     }
+
+    /**
+     * Plans already shown as a startable occurrence stay out of the template list.
+     * Without Advanced Planning those occurrences are not offered, so the same plan
+     * stays available as an ordinary unscheduled start.
+     */
+    fun pickerTemplates(
+        orderedTemplates: List<TemplateListItem>,
+        grouped: GroupedStartWorkouts,
+        canSchedule: Boolean
+    ): List<TemplateListItem> {
+        if (canSchedule) {
+            return grouped.available
+        }
+        val locked = grouped.locked.map { it.template.id }.toSet()
+        return orderedTemplates.filter { item ->
+            !item.template.archived && item.template.id !in locked
+        }
+    }
 }

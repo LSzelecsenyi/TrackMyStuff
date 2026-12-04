@@ -72,6 +72,8 @@ internal const val SCHEDULE_NAME_CONFIRM = "schedule-name-confirm"
 internal const val SCHEDULE_DELETE_CONFIRM = "schedule-delete-confirm"
 internal const val SCHEDULE_ACTIVE_BLOCK = "schedule-active-block"
 internal const val SCHEDULE_READ_ONLY = "schedule-read-only"
+internal const val SCHEDULE_UPGRADE = "schedule-upgrade"
+internal const val SCHEDULE_REACTIVATE_HINT = "schedule-reactivate-hint"
 internal const val SCHEDULE_ACTIVATION_CONFIRM = "schedule-activation-confirm"
 internal const val SCHEDULE_ACTIVATION_NO_END = "schedule-activation-no-end"
 internal const val SCHEDULE_DEACTIVATE_CONFIRM = "schedule-deactivate-confirm"
@@ -83,6 +85,7 @@ internal fun scheduleReactivateTag(id: Long): String = "schedule-reactivate-$id"
 internal fun scheduleRowTag(id: Long): String = "schedule-row-$id"
 internal fun scheduleOverflowTag(id: Long): String = "schedule-overflow-$id"
 internal fun scheduleMenuTag(id: Long): String = "schedule-menu-$id"
+internal fun scheduleDeleteTag(id: Long): String = "schedule-delete-$id"
 
 @Composable
 fun ScheduleListScreen(
@@ -106,6 +109,7 @@ fun ScheduleListScreen(
     onRequestDeactivate: (ScheduleSummary) -> Unit = {},
     onConfirmDeactivate: () -> Unit = {},
     onDismissDeactivate: () -> Unit = {},
+    onExplorePro: () -> Unit = {},
     modifier: Modifier = Modifier,
     embedded: Boolean = false
 ) {
@@ -174,14 +178,22 @@ fun ScheduleListScreen(
                 }
             }
             }
-            if (!state.canManage) {
+            if (!state.canManage && state.items.isNotEmpty()) {
+                SchedulingAccessNote(
+                    body = stringResource(R.string.schedules_read_only),
+                    bodyTag = SCHEDULE_READ_ONLY,
+                    actionTag = SCHEDULE_UPGRADE,
+                    onExplorePro = { once(onExplorePro) }
+                )
+            }
+            if (state.canManage && state.items.any { it.phase == SchedulePhase.ENTITLEMENT }) {
                 Text(
-                    text = stringResource(R.string.schedules_read_only),
+                    text = stringResource(R.string.schedules_reactivate_hint),
                     style = AppTypeTokens.statCaption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag(SCHEDULE_READ_ONLY)
+                        .testTag(SCHEDULE_REACTIVATE_HINT)
                 )
                 Spacer(Modifier.height(AppDimens.itemGap))
             }
@@ -189,7 +201,8 @@ fun ScheduleListScreen(
                 state.loading -> Unit
                 state.items.isEmpty() -> EmptySchedules(
                     canManage = state.canManage,
-                    onCreate = { once(onCreate) }
+                    onCreate = { once(onCreate) },
+                    onExplorePro = { once(onExplorePro) }
                 )
                 else -> LazyColumn(
                     modifier = Modifier
@@ -290,7 +303,11 @@ fun ScheduleListScreen(
 }
 
 @Composable
-private fun EmptySchedules(canManage: Boolean, onCreate: () -> Unit) {
+private fun EmptySchedules(
+    canManage: Boolean,
+    onCreate: () -> Unit,
+    onExplorePro: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -313,7 +330,42 @@ private fun EmptySchedules(canManage: Boolean, onCreate: () -> Unit) {
             Button(onClick = onCreate) {
                 Text(stringResource(R.string.schedules_create))
             }
+        } else {
+            ExploreProButton(onClick = onExplorePro, tag = SCHEDULE_UPGRADE)
         }
+    }
+}
+
+@Composable
+private fun SchedulingAccessNote(
+    body: String,
+    bodyTag: String,
+    actionTag: String,
+    onExplorePro: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = body,
+            style = AppTypeTokens.statCaption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(bodyTag)
+        )
+        ExploreProButton(onClick = onExplorePro, tag = actionTag)
+        Spacer(Modifier.height(AppDimens.itemGap))
+    }
+}
+
+@Composable
+private fun ExploreProButton(onClick: () -> Unit, tag: String) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier
+            .defaultMinSize(minHeight = AppDimens.minTouch)
+            .testTag(tag)
+    ) {
+        Text(stringResource(R.string.timed_set_explore_pro))
     }
 }
 
@@ -330,7 +382,7 @@ private fun ScheduleRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     val canDeactivate = item.phase == SchedulePhase.ACTIVE || item.phase == SchedulePhase.SCHEDULED
-    val showMenu = canManage || canDeactivate
+    val showMenu = true
     Column(modifier = Modifier.testTag(scheduleRowTag(item.id))) {
         Row(
             modifier = Modifier
@@ -431,14 +483,15 @@ private fun ScheduleRow(
                                 onDuplicate()
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_delete)) },
-                            onClick = {
-                                menu = false
-                                onDelete()
-                            }
-                        )
                     }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_delete)) },
+                        onClick = {
+                            menu = false
+                            onDelete()
+                        },
+                        modifier = Modifier.testTag(scheduleDeleteTag(item.id))
+                    )
                 }
             }
         }

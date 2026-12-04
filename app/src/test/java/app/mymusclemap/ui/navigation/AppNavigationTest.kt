@@ -136,6 +136,15 @@ class AppNavigationTest {
     }
 
     @Test
+    fun proBenefitsFromPlanReturnsToPlan() {
+        val navigation = AppNavigation.openProBenefits(AppRoutes.PLAN)
+        assertEquals(AppRoutes.PRO_BENEFITS, navigation.targetRoute)
+        assertEquals(AppRoutes.PLAN, navigation.backTarget)
+        assertTrue(navigation.shouldPush)
+        assertFalse(AppNavigation.openProBenefits(AppRoutes.PRO_BENEFITS, AppRoutes.PRO_BENEFITS).shouldPush)
+    }
+
+    @Test
     fun proBenefitsOpensWithoutDuplicatingAndHidesBottomBar() {
         val fromOverview = AppNavigation.openProBenefits(AppRoutes.OVERVIEW)
         assertEquals(AppRoutes.PRO_BENEFITS, fromOverview.targetRoute)

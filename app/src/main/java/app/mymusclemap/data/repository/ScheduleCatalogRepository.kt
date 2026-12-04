@@ -147,9 +147,6 @@ class ScheduleCatalogRepository(
     }
 
     override suspend fun delete(id: Long): ScheduleDeleteResult {
-        if (!ScheduleCatalogAccess.canManage(entitlements)) {
-            return ScheduleDeleteResult.ReadOnly
-        }
         return database.withTransaction {
             val source = dao.getSchedule(id)
             if (source == null || source.deletedAt != null) {

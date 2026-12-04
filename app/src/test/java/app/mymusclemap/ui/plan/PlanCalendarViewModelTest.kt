@@ -2,12 +2,20 @@ package app.mymusclemap.ui.plan
 
 import app.mymusclemap.MainDispatcherRule
 import app.mymusclemap.data.repository.PlanCalendarReadings
+import app.mymusclemap.data.repository.ScheduleOccurrenceEdits
 import app.mymusclemap.domain.FixedDateProvider
 import app.mymusclemap.domain.calendar.WeekCalendar
 import app.mymusclemap.domain.entitlement.AppFeature
 import app.mymusclemap.domain.entitlement.FeatureEntitlements
+import app.mymusclemap.domain.schedule.OccurrenceEditResult
 import app.mymusclemap.domain.schedule.PlanCalendarWindow
+import app.mymusclemap.domain.schedule.PlanWorkoutAction
+import app.mymusclemap.domain.schedule.PlanWorkoutRow
+import app.mymusclemap.domain.schedule.PlanWorkoutSource
+import app.mymusclemap.domain.schedule.RecurringOccurrenceTarget
 import app.mymusclemap.domain.schedule.SchedulingAccess
+import app.mymusclemap.domain.workout.ScheduleCycleMode
+import app.mymusclemap.domain.workout.ScheduledWorkoutStatus
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,12 +65,57 @@ class PlanCalendarViewModelTest {
     }
 
     @Test
+    fun aFreeStartIsAnEntitlementNoticeAndAClosedActivationIsNot() = runTest {
+        val free = PlanCalendarViewModel(
+            RecordingReadings(),
+            FixedDateProvider(thursday),
+            FlipEntitlements().also { it.pro = false }
+        )
+        free.start(plannedRow())
+        assertEquals(PlanCalendarNotice.ReadOnly, free.uiState.value.notice)
+        val closed = PlanCalendarViewModel(
+            RecordingReadings(),
+            FixedDateProvider(thursday),
+            edits = FixedEdits(OccurrenceEditResult.ClosedActivation)
+        )
+        val action = PlanWorkoutAction.Recurring(1, 2, thursday, skipped = false, mutable = true)
+        closed.beginMove(action, thursday)
+        closed.confirmMove(thursday.plusDays(1))
+        assertEquals(PlanCalendarNotice.Rejected, closed.uiState.value.notice)
+    }
+
+    @Test
     fun aFailedReadSurfacesTheErrorWithoutARangeOfItsOwn() = runTest {
         val readings = RecordingReadings(fail = true)
         val viewModel = PlanCalendarViewModel(readings, FixedDateProvider(thursday))
         assertTrue(viewModel.uiState.value.failed)
         assertFalse(viewModel.uiState.value.loading)
         assertEquals(0, readings.writes)
+    }
+
+    private fun plannedRow(): PlanWorkoutRow {
+        return PlanWorkoutRow(
+            key = "push",
+            templateName = "Push",
+            source = PlanWorkoutSource.Schedule("Strength", ScheduleCycleMode.WEEKLY, 0, 7),
+            status = ScheduledWorkoutStatus.PLANNED,
+            sessionId = null,
+            templateId = 4,
+            action = PlanWorkoutAction.Recurring(1, 2, thursday, skipped = false, mutable = true)
+        )
+    }
+
+    private class FixedEdits(private val result: OccurrenceEditResult) : ScheduleOccurrenceEdits {
+        override suspend fun moveRecurring(target: RecurringOccurrenceTarget, scheduledDate: LocalDate) = result
+        override suspend fun replaceRecurring(target: RecurringOccurrenceTarget, templateId: Long) = result
+        override suspend fun skipRecurring(target: RecurringOccurrenceTarget) = result
+        override suspend fun restoreRecurring(target: RecurringOccurrenceTarget) = result
+        override suspend fun scheduleManual(templateId: Long, date: LocalDate) = result
+        override suspend fun rescheduleManual(id: Long, date: LocalDate) = result
+        override suspend fun replaceManual(id: Long, templateId: Long) = result
+        override suspend fun cancelManual(id: Long) = result
+        override suspend fun prepareRecurringStart(target: RecurringOccurrenceTarget) = result
+        override suspend fun prepareManualStart(id: Long) = result
     }
 
     private class RecordingReadings(private val fail: Boolean = false) : PlanCalendarReadings {

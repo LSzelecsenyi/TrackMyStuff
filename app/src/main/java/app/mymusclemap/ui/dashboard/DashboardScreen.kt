@@ -174,7 +174,8 @@ fun DashboardScreen(
     showTrainingCompleteMilestone: Boolean = false,
     onAcknowledgeTrainingComplete: () -> Unit = {},
     overviewAchievements: OverviewAchievements? = null,
-    onOpenAchievements: () -> Unit = {}
+    onOpenAchievements: () -> Unit = {},
+    onOpenPlan: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var weeklyGoalEditorOpen by remember { mutableStateOf(false) }
@@ -336,6 +337,7 @@ fun DashboardScreen(
             onReschedule = onOpenReschedule,
             onUnschedule = onOpenRemove,
             onDismiss = onDismissDaySheet,
+            onOpenPlan = onOpenPlan,
             busy = state.scheduleBusy
         )
     }

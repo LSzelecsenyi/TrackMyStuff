@@ -150,12 +150,13 @@ class WorkoutHubViewModel(
     ) { counts, templatesAndAccess, active, extras, recentAndToday ->
         val (templates, decision) = templatesAndAccess
         val (recent, todaySchedules, starts) = recentAndToday
+        val orderedTemplates = LocalizedLabelOrder.sorted(
+            templates,
+            label = { it.template.name },
+            key = { it.template.id.toString() }
+        )
         val grouped = StartWorkoutGrouping.group(
-            orderedTemplates = LocalizedLabelOrder.sorted(
-                templates,
-                label = { it.template.name },
-                key = { it.template.id.toString() }
-            ),
+            orderedTemplates = orderedTemplates,
             todaySchedules = todaySchedules,
             decision = decision
         )
@@ -165,7 +166,11 @@ class WorkoutHubViewModel(
             archivedCount = counts.archivedExercises,
             activeTemplateCount = counts.templates,
             archivedTemplateCount = counts.archivedTemplates,
-            templates = grouped.available,
+            templates = StartWorkoutGrouping.pickerTemplates(
+                orderedTemplates = orderedTemplates,
+                grouped = grouped,
+                canSchedule = WorkoutPlanAccess.canSchedule(entitlements)
+            ),
             lockedTemplates = grouped.locked,
             todayPlanned = grouped.todayPlanned,
             todayInProgress = grouped.todayInProgress,
@@ -234,6 +239,15 @@ class WorkoutHubViewModel(
         lockedFeature.value = null
     }
 
+    private fun denyScheduledStart(): Boolean {
+        if (WorkoutPlanAccess.canSchedule(entitlements)) {
+            return false
+        }
+        pickerOpen.value = false
+        lockedFeature.value = AppFeature.AdvancedPlanning
+        return true
+    }
+
     fun chooseTemplate(item: TemplateListItem) {
         if (uiState.value.activeSession != null) {
             pickerOpen.value = false
@@ -258,6 +272,9 @@ class WorkoutHubViewModel(
         if (!ScheduledWorkoutUiLogic.actions(item, dateProvider.today()).canStart) {
             return
         }
+        if (denyScheduledStart()) {
+            return
+        }
         requestStart(item.templateId ?: return, scheduledWorkoutId = item.id)
     }
 
@@ -274,6 +291,9 @@ class WorkoutHubViewModel(
             val sessionId = item.sessionId ?: return
             pickerOpen.value = false
             startedSessionId.value = sessionId
+            return
+        }
+        if (denyScheduledStart()) {
             return
         }
         preparingStart.value = true
@@ -298,7 +318,14 @@ class WorkoutHubViewModel(
                 }
                 when (prepared) {
                     is OccurrenceEditResult.Saved -> requestStartBody(item.templateId, prepared.id)
-                    OccurrenceEditResult.ReadOnly,
+                    OccurrenceEditResult.ReadOnly -> {
+                        if (WorkoutPlanAccess.canSchedule(entitlements)) {
+                            message.value = WorkoutHubMessage.Unavailable
+                        } else {
+                            pickerOpen.value = false
+                            lockedFeature.value = AppFeature.AdvancedPlanning
+                        }
+                    }
                     OccurrenceEditResult.Suspended,
                     OccurrenceEditResult.ClosedActivation,
                     OccurrenceEditResult.LinkedToSession,

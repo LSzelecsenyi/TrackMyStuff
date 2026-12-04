@@ -56,7 +56,7 @@ object ScheduleNaming {
 }
 
 object ScheduleCatalogAccess {
-    /** Create, rename, duplicate, and delete follow the scheduling edit capability. */
+    /** Create, rename, duplicate, edit, and activate follow Advanced Planning. */
     fun canManage(entitlements: FeatureEntitlements): Boolean {
         return entitlements.hasAccess(AppFeature.AdvancedPlanning)
     }

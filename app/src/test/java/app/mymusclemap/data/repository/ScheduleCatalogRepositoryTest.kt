@@ -245,10 +245,12 @@ class ScheduleCatalogRepositoryTest {
     }
 
     @Test
-    fun aFreeAccountCannotCreateRenameDuplicateOrDeleteThroughTheRepository() = runTest {
+    fun aFreeAccountCannotCreateRenameOrDuplicateButCanDeleteThroughTheRepository() = runTest {
         val database = open()
+        val other = open()
         try {
             val id = saved(ScheduleCatalogRepository(database, clock).create("Push"))
+            val kept = saved(ScheduleCatalogRepository(other, clock).create("Pull"))
             val free = ScheduleCatalogRepository(
                 database,
                 clock,
@@ -257,11 +259,13 @@ class ScheduleCatalogRepositoryTest {
             assertEquals(ScheduleMutation.ReadOnly, free.create("Legs"))
             assertEquals(ScheduleMutation.ReadOnly, free.rename(id, "Other"))
             assertEquals(ScheduleMutation.ReadOnly, free.duplicate(id))
-            assertEquals(ScheduleDeleteResult.ReadOnly, free.delete(id))
-            assertEquals("Push", database.schedulingDao().getSchedule(id)!!.name)
-            assertEquals(1, database.schedulingDao().getSchedules().size)
+            assertEquals(ScheduleDeleteResult.Deleted, free.delete(id))
+            assertTrue(database.schedulingDao().getSchedule(id)!!.deletedAt != null)
+            assertEquals("Pull", other.schedulingDao().getSchedule(kept)!!.name)
+            assertEquals(null, other.schedulingDao().getSchedule(kept)!!.deletedAt)
         } finally {
             database.close()
+            other.close()
         }
     }
 

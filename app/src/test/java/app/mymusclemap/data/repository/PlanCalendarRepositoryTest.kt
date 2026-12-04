@@ -15,6 +15,8 @@ import app.mymusclemap.domain.calendar.CalendarWorkoutMark
 import app.mymusclemap.domain.calendar.WeekCalendar
 import app.mymusclemap.domain.entitlement.EntitlementSources
 import app.mymusclemap.domain.entitlement.OpenFeatureEntitlements
+import app.mymusclemap.domain.schedule.CycleDrafts
+import app.mymusclemap.domain.schedule.CycleEdit
 import app.mymusclemap.domain.schedule.PlanCalendarWindow
 import app.mymusclemap.domain.schedule.PlanWorkoutSource
 import app.mymusclemap.domain.schedule.ProContinuityHistory
@@ -256,16 +258,28 @@ class PlanCalendarRepositoryTest {
     fun naturalExpirationStopsFuturePlanning() = runTest {
         val database = open()
         try {
-            today = monday
-            val schedule = cycle(database, "Strength", "WEEKLY", 7, listOf(0 to "Push"))
-            activate(database, schedule, monday, LocalDate.of(2026, 4, 8))
-            today = friday
+            val lastDay = LocalDate.of(2026, 4, 8)
+            val dayAfter = lastDay.plusDays(1)
+            today = lastDay
+            val schedule = cycle(database, "Strength", "WEEKLY", 7, listOf(0 to "Push", 2 to "Pull"))
+            val activation = activate(database, schedule, monday, lastDay)
+            val slot = database.schedulingDao().slotsForSchedule(schedule).first()
+            finish(database, activation, slot.id, monday, 31, "COMPLETED")
+            val included = load(database, monday, nextMonday, today = lastDay)
+            assertEquals("Pull", included.rows.getValue(lastDay).single().templateName)
+            assertNull(database.schedulingDao().getActivations().single().stoppedOn)
+            today = dayAfter
             ScheduleActivationRepository(database, clock, dates(), OpenFeatureEntitlements).releaseExpired()
             val stopped = database.schedulingDao().getActivations().single()
             assertEquals(ScheduleStopReason.COMPLETED.name, stopped.stopReason)
-            val window = load(database, monday, nextMonday, today = friday)
-            assertEquals(1, window.rows.getValue(monday).size)
-            assertTrue(window.rows.getValue(friday).isEmpty())
+            assertEquals(dayAfter.toString(), stopped.stoppedOn)
+            assertNull(stopped.openScheduleId)
+            val window = load(database, monday, nextMonday, today = dayAfter)
+            val completed = window.rows.getValue(monday).single()
+            assertEquals(ScheduledWorkoutStatus.COMPLETED, completed.status)
+            assertEquals(31L, completed.sessionId)
+            assertEquals("Pull", window.rows.getValue(lastDay).single().templateName)
+            assertTrue(window.rows.getValue(dayAfter).isEmpty())
             assertTrue(window.rows.getValue(nextMonday).isEmpty())
         } finally {
             database.close()
@@ -367,6 +381,170 @@ class PlanCalendarRepositoryTest {
             database.close()
             other.close()
         }
+    }
+
+    @Test
+    fun activeAbEditKeepsWeekAOnThisFridayAndWeekBOnTheNextFriday() = runTest {
+        val database = open()
+        try {
+            today = LocalDate.of(2026, 12, 4)
+            val friday = today
+            val nextFriday = friday.plusDays(7)
+            val cycles = ScheduleCycleRepository(database, clock, dates())
+            val id = (ScheduleCatalogRepository(database, clock).create("Split") as ScheduleMutation.Saved).id
+            val pushId = database.workoutTemplateDao().insertTemplate(template("Push Day"))
+            val legsId = database.workoutTemplateDao().insertTemplate(template("Legs"))
+            val pullId = database.workoutTemplateDao().insertTemplate(template("Pull Day"))
+            var key = -1L
+            var draft = (cycles.load(id) as CycleEditorLoad.Ready).document.draft
+            draft = updated(CycleDrafts.changeMode(draft, ScheduleCycleMode.AB, key, confirmTruncate = false)) { key = it }
+            draft = updated(CycleDrafts.addWorkout(draft, 4, pushId, "Push Day", key)) { key = it }
+            draft = updated(CycleDrafts.addWorkout(draft, 11, legsId, "Legs", key)) { key = it }
+            assertEquals(CycleEditorSave.Saved, cycles.save(id, "Split", draft))
+            activate(database, id, friday, null)
+
+            val before = load(database, friday, nextFriday, today = friday)
+            val originalA = before.rows.getValue(friday).single()
+            val originalB = before.rows.getValue(nextFriday).single()
+            assertEquals("Push Day", originalA.templateName)
+            assertEquals(4, (originalA.source as PlanWorkoutSource.Schedule).dayIndex)
+            assertEquals("Legs", originalB.templateName)
+            assertEquals(11, (originalB.source as PlanWorkoutSource.Schedule).dayIndex)
+            assertTrue(originalA.key.endsWith(friday.toString()))
+            assertTrue(originalB.key.endsWith(nextFriday.toString()))
+
+            val loaded = (cycles.load(id) as CycleEditorLoad.Ready).document.draft
+            val copied = CycleDrafts.copyWeekAToB(loaded, -1, confirmReplace = true) as CycleEdit.Updated
+            val weekBSlot = copied.draft.onDay(11).single()
+            val replaced = CycleDrafts.replaceTemplate(
+                copied.draft,
+                weekBSlot.key,
+                pullId,
+                "Pull Day",
+                copied.nextKey
+            ) as CycleEdit.Updated
+            assertEquals(CycleEditorSave.Saved, cycles.save(id, "Split", replaced.draft))
+
+            val revisions = database.schedulingDao().revisionsForSchedule(id)
+            assertEquals(listOf(friday.toString(), friday.plusDays(1).toString()), revisions.map { it.effectiveFrom })
+            val originalPlacements = database.schedulingDao().placementsForRevision(revisions.first().id)
+            val pendingPlacements = database.schedulingDao().placementsForRevision(revisions.last().id)
+            assertEquals("Push Day", originalPlacements.single { it.dayIndex == 4 }.templateName)
+            assertEquals("Legs", originalPlacements.single { it.dayIndex == 11 }.templateName)
+            assertEquals("Push Day", pendingPlacements.single { it.dayIndex == 4 }.templateName)
+            assertEquals("Pull Day", pendingPlacements.single { it.dayIndex == 11 }.templateName)
+            assertEquals(
+                originalPlacements.single { it.dayIndex == 4 }.slotId,
+                pendingPlacements.single { it.dayIndex == 4 }.slotId
+            )
+            assertTrue(
+                pendingPlacements.single { it.dayIndex == 11 }.slotId !=
+                    pendingPlacements.single { it.dayIndex == 4 }.slotId
+            )
+
+            val after = load(database, friday.minusDays(4), nextFriday, today = friday)
+            val kept = after.rows.getValue(friday).single()
+            val edited = after.rows.getValue(nextFriday).single()
+            assertEquals("Push Day", kept.templateName)
+            assertEquals(4, (kept.source as PlanWorkoutSource.Schedule).dayIndex)
+            assertEquals(originalA.key, kept.key)
+            assertEquals("Pull Day", edited.templateName)
+            assertEquals(11, (edited.source as PlanWorkoutSource.Schedule).dayIndex)
+            assertTrue(edited.key.endsWith(nextFriday.toString()))
+            assertTrue(edited.key != kept.key)
+            assertEquals(0, stored(database))
+            assertEquals(CalendarWorkoutMark.Planned, after.days.getValue(friday).mark)
+            assertEquals(CalendarWorkoutMark.Planned, after.days.getValue(nextFriday).mark)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun aMovedOccurrenceIsListedOnItsEffectiveDate() = runTest {
+        val database = open()
+        try {
+            val schedule = cycle(database, "Split", "AB", 14, listOf(3 to "Push Day"))
+            val activation = activate(database, schedule, monday, null)
+            val placement = database.schedulingDao().placementsForRevision(
+                database.schedulingDao().revisionsForSchedule(schedule).single().id
+            ).single()
+            database.scheduledWorkoutDao().insert(
+                ScheduledWorkoutEntity(
+                    scheduledDate = friday.toString(),
+                    originalScheduledDate = thursday.toString(),
+                    templateId = 1,
+                    templateName = "Push Day",
+                    createdAt = 1,
+                    activationId = activation,
+                    slotId = placement.slotId,
+                    periodIndex = 0,
+                    nominalDate = thursday.toString()
+                )
+            )
+            val window = load(database, monday, friday, today = thursday)
+            assertTrue(window.rows.getValue(thursday).isEmpty())
+            val moved = window.rows.getValue(friday).single()
+            assertEquals("Push Day", moved.templateName)
+            assertTrue(moved.key.endsWith(thursday.toString()))
+            assertEquals(3, (moved.source as PlanWorkoutSource.Schedule).dayIndex)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun aMaterializedOverrideSurvivesTheNextRevision() = runTest {
+        val database = open()
+        try {
+            today = thursday
+            val schedule = cycle(database, "Split", "WEEKLY", 7, listOf(3 to "Push Day"))
+            val activation = activate(database, schedule, monday, null)
+            val placement = database.schedulingDao().placementsForRevision(
+                database.schedulingDao().revisionsForSchedule(schedule).single().id
+            ).single()
+            val workoutId = database.scheduledWorkoutDao().insert(
+                ScheduledWorkoutEntity(
+                    scheduledDate = thursday.toString(),
+                    originalScheduledDate = thursday.toString(),
+                    templateId = 1,
+                    templateName = "Pull Day",
+                    createdAt = 1,
+                    activationId = activation,
+                    slotId = placement.slotId,
+                    periodIndex = 0,
+                    nominalDate = thursday.toString()
+                )
+            )
+            val cycles = ScheduleCycleRepository(database, clock, dates())
+            val loaded = (cycles.load(schedule) as CycleEditorLoad.Ready).document.draft
+            val slot = loaded.slots.single()
+            val replaced = CycleDrafts.replaceTemplate(loaded, slot.key, 1, "Legs", -1) as CycleEdit.Updated
+            assertEquals(CycleEditorSave.Saved, cycles.save(schedule, "Split", replaced.draft))
+            val window = load(database, thursday, thursday.plusDays(7), today = thursday)
+            val kept = window.rows.getValue(thursday).single()
+            val keptAction = kept.action as app.mymusclemap.domain.schedule.PlanWorkoutAction.Recurring
+            assertEquals("Pull Day", kept.templateName)
+            assertEquals(placement.slotId, keptAction.slotId)
+            assertEquals(thursday, keptAction.nominalDate)
+            assertTrue(kept.key.endsWith(thursday.toString()))
+            assertTrue(workoutId > 0L)
+            val next = window.rows.getValue(thursday.plusDays(7)).single()
+            assertEquals("Legs", next.templateName)
+            assertTrue(next.key.endsWith(thursday.plusDays(7).toString()))
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun updated(edit: CycleEdit, keepKey: (Long) -> Unit): app.mymusclemap.domain.schedule.CycleDraft {
+        val updated = edit as CycleEdit.Updated
+        keepKey(updated.nextKey)
+        return updated.draft
+    }
+
+    private fun template(name: String): WorkoutTemplateEntity {
+        return WorkoutTemplateEntity(0, name, name.lowercase().replace(' ', '-'), null, false, 1, 1)
     }
 
     private suspend fun load(

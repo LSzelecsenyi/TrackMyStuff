@@ -8,6 +8,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -33,6 +36,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +54,22 @@ class PlanCalendarScreenTest {
     private val friday = LocalDate.of(2026, 4, 10)
 
     @Test
+    fun hungarianMissedAndSkippedLabelsStayDistinct() {
+        val base = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val config = android.content.res.Configuration(base.resources.configuration)
+        config.setLocale(java.util.Locale.forLanguageTag("hu"))
+        val hu = base.createConfigurationContext(config)
+        assertEquals("Elmaradt", hu.getString(R.string.statistics_scheduling_missed))
+        assertEquals("Elmaradt", hu.getString(R.string.schedule_status_missed))
+        assertEquals("Kihagyott", hu.getString(R.string.statistics_scheduling_skipped))
+        assertEquals("Kihagyva", hu.getString(R.string.plan_calendar_skipped))
+        assertNotEquals(
+            hu.getString(R.string.statistics_scheduling_missed),
+            hu.getString(R.string.statistics_scheduling_skipped)
+        )
+    }
+
+    @Test
     fun todayIsMarkedAndTheWeekStartsOnMonday() {
         composeRule.setContent { Host(selected = thursday) }
         composeRule.onAllNodesWithTag("calendar-today-marker", useUnmergedTree = true).assertCountEquals(1)
@@ -58,6 +78,68 @@ class PlanCalendarScreenTest {
         composeRule.onNodeWithTag("plan-day-2026-04-06").assertIsDisplayed()
         val monday = DayOfWeek.MONDAY.getDisplayName(TextStyle.SHORT, AppLocale.UI)
         composeRule.onAllNodesWithTag("calendar-weekday")[0].assertTextEquals(monday)
+    }
+
+    @Test
+    fun theVisibleWeekSurvivesConfigurationChange() {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { Host(selected = thursday) }
+        val currentWeek = UiFormatters.inclusiveDateRange(
+            LocalDate.of(2026, 4, 6),
+            LocalDate.of(2026, 4, 12)
+        )
+        val nextWeek = UiFormatters.inclusiveDateRange(
+            LocalDate.of(2026, 4, 13),
+            LocalDate.of(2026, 4, 19)
+        )
+        composeRule.onNodeWithText(currentWeek).assertIsDisplayed()
+        composeRule.onNodeWithTag(PLAN_CALENDAR_PAGER).performTouchInput { swipeLeft() }
+        composeRule.onNodeWithText(nextWeek).assertIsDisplayed()
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText(nextWeek).assertIsDisplayed()
+        composeRule.onNodeWithText(UiFormatters.longDateWithWeekday(thursday)).assertIsDisplayed()
+    }
+
+    @Test
+    fun freeCalendarKeepsCompletedHistoryAndExplainsTheLock() {
+        var explored = false
+        composeRule.setContent {
+            Host(
+                selected = thursday,
+                rows = listOf(
+                    PlanWorkoutRow(
+                        key = "done",
+                        templateName = "Push Day",
+                        source = PlanWorkoutSource.Schedule("Strength", ScheduleCycleMode.WEEKLY, 0, 7),
+                        status = ScheduledWorkoutStatus.COMPLETED,
+                        sessionId = 9
+                    )
+                ),
+                canEdit = false,
+                onExplore = { explored = true },
+                notice = PlanCalendarNotice.ReadOnly
+            )
+        }
+        composeRule.onNodeWithTag("plan-workout-done").assertIsDisplayed()
+        composeRule.onNodeWithTag(PLAN_CALENDAR_LOCKED).assertIsDisplayed()
+        composeRule.onNodeWithTag("plan-add-workout").assertDoesNotExist()
+        composeRule.onNodeWithTag("plan-action-move-done").assertDoesNotExist()
+        composeRule.onNodeWithTag("plan-calendar-notice").assertDoesNotExist()
+        composeRule.onNodeWithTag(PLAN_CALENDAR_UPGRADE).performClick()
+        assertTrue(explored)
+    }
+
+    @Test
+    fun aDomainNoticeStaysDistinctFromTheSchedulingLock() {
+        composeRule.setContent {
+            Host(
+                selected = thursday,
+                canEdit = true,
+                notice = PlanCalendarNotice.Rejected
+            )
+        }
+        composeRule.onNodeWithTag(PLAN_CALENDAR_LOCKED).assertDoesNotExist()
+        composeRule.onNodeWithText(testString(R.string.plan_calendar_rejected)).assertIsDisplayed()
     }
 
     @Test
@@ -198,6 +280,119 @@ class PlanCalendarScreenTest {
         composeRule.onNodeWithTag("plan-action-resume-ab").performScrollTo().assertIsDisplayed()
     }
 
+    @Test
+    fun selectingAnotherDateReplacesTheHeadingAndTheCards() {
+        val friday = LocalDate.of(2026, 12, 4)
+        val nextFriday = LocalDate.of(2026, 12, 11)
+        val push = planned("recurring-12-23-2026-12-04", "Push Day", 4, friday)
+        val pull = planned("recurring-12-40-2026-12-11", "Pull Day", 11, nextFriday)
+        composeRule.setContent {
+            DayHost(
+                today = friday,
+                rowsFor = { date ->
+                    when (date) {
+                        friday -> listOf(push)
+                        nextFriday -> listOf(pull)
+                        else -> emptyList()
+                    }
+                }
+            )
+        }
+        composeRule.onNodeWithTag("plan-selected-2026-12-04").assertIsDisplayed()
+        composeRule.onNodeWithTag("plan-workout-recurring-12-23-2026-12-04").assertIsDisplayed()
+        composeRule.onNodeWithText("Push Day").assertIsDisplayed()
+        composeRule.onNodeWithText("Week A", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("plan-action-start-recurring-12-23-2026-12-04").assertIsDisplayed()
+
+        composeRule.onNodeWithTag(PLAN_CALENDAR_PAGER).performTouchInput { swipeLeft() }
+        composeRule.onNodeWithTag("plan-day-2026-12-11").performClick()
+
+        composeRule.onNodeWithTag("plan-selected-2026-12-11").assertIsDisplayed()
+        composeRule.onNodeWithTag("plan-workout-recurring-12-40-2026-12-11").assertIsDisplayed()
+        composeRule.onNodeWithText("Pull Day").assertIsDisplayed()
+        composeRule.onNodeWithText("Week B", substring = true).assertIsDisplayed()
+        composeRule.onAllNodesWithTag("plan-workout-recurring-12-23-2026-12-04").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Push Day").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("plan-action-start-recurring-12-40-2026-12-11").assertCountEquals(0)
+
+        composeRule.onNodeWithTag(PLAN_CALENDAR_EXPAND).performClick()
+        composeRule.onNodeWithTag("calendar-month-grid").assertIsDisplayed()
+        composeRule.onNodeWithTag("plan-selected-2026-12-11").assertIsDisplayed()
+        composeRule.onNodeWithText("Pull Day").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(testString(R.string.calendar_show_week)).performClick()
+        composeRule.onNodeWithTag("plan-selected-2026-12-11").assertIsDisplayed()
+        composeRule.onNodeWithTag("plan-workout-recurring-12-40-2026-12-11").assertIsDisplayed()
+
+        composeRule.onNodeWithTag(PLAN_CALENDAR_PAGER).performTouchInput { swipeRight() }
+        composeRule.onNodeWithTag("plan-day-2026-12-04").performClick()
+        composeRule.onNodeWithTag("plan-selected-2026-12-04").assertIsDisplayed()
+        composeRule.onNodeWithTag("plan-workout-recurring-12-23-2026-12-04").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("plan-workout-recurring-12-40-2026-12-11").assertCountEquals(0)
+
+        composeRule.onNodeWithTag(PLAN_CALENDAR_PAGER).performTouchInput { swipeLeft() }
+        composeRule.onNodeWithTag("plan-day-2026-12-11").performClick()
+        composeRule.onNodeWithTag("plan-workout-recurring-12-40-2026-12-11").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Push Day").assertCountEquals(0)
+    }
+
+    @Test
+    fun aSavedRevisionReplacesTheSelectedDaysCard() {
+        val friday = LocalDate.of(2026, 12, 4)
+        val rows = mutableStateOf(
+            listOf(planned("recurring-12-23-2026-12-04", "Push Day", 4, friday))
+        )
+        composeRule.setContent {
+            DayHost(today = friday, rowsFor = { date -> if (date == friday) rows.value else emptyList() })
+        }
+        composeRule.onNodeWithText("Push Day").assertIsDisplayed()
+        rows.value = listOf(planned("recurring-12-23-2026-12-04", "Pull Day", 4, friday))
+        composeRule.onNodeWithText("Pull Day").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Push Day").assertCountEquals(0)
+        composeRule.onNodeWithTag("plan-selected-2026-12-04").assertIsDisplayed()
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun DayHost(
+        today: LocalDate,
+        rowsFor: (LocalDate) -> List<PlanWorkoutRow>
+    ) {
+        var selectedText by rememberSaveable { mutableStateOf(today.toString()) }
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        var monthText by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
+        val selected = LocalDate.parse(selectedText)
+        WeightTrackerThemeForPreview {
+            PlanCalendarPane(
+                today = today,
+                selectedDate = selected,
+                expanded = expanded,
+                displayedMonth = YearMonth.parse(monthText),
+                days = emptyMap(),
+                rows = rowsFor(selected),
+                failed = false,
+                canEdit = true,
+                onAdd = {},
+                onSelect = { selectedText = it.toString() },
+                onExpanded = { expanded = it },
+                onMonth = { monthText = it.toString() },
+                onVisibleRange = { _, _ -> },
+                onOpenSession = {},
+                onStart = {}
+            )
+        }
+    }
+
+    private fun planned(key: String, name: String, dayIndex: Int, date: LocalDate): PlanWorkoutRow {
+        return PlanWorkoutRow(
+            key = key,
+            templateName = name,
+            source = PlanWorkoutSource.Schedule("Split", ScheduleCycleMode.AB, dayIndex, 14),
+            status = ScheduledWorkoutStatus.PLANNED,
+            sessionId = null,
+            action = PlanWorkoutAction.Recurring(12, 23, date, skipped = false, mutable = true),
+            templateId = 1L
+        )
+    }
+
     @androidx.compose.runtime.Composable
     private fun Host(
         selected: LocalDate,
@@ -211,6 +406,8 @@ class PlanCalendarScreenTest {
         onRestore: (PlanWorkoutAction.Recurring) -> Unit = {},
         onRemove: (PlanWorkoutAction.Manual) -> Unit = {},
         onStart: (PlanWorkoutRow) -> Unit = {},
+        onExplore: () -> Unit = {},
+        notice: PlanCalendarNotice? = null,
         showSelectedRows: Boolean = false,
         onRange: (LocalDate, LocalDate) -> Unit = { _, _ -> },
         onOpen: (Long) -> Unit = {}
@@ -236,6 +433,8 @@ class PlanCalendarScreenTest {
                 onMonth = { monthText = it.toString() },
                 onVisibleRange = onRange,
                 onOpenSession = onOpen,
+                notice = notice,
+                onExplorePro = onExplore,
                 onSkip = onSkip,
                 onRestore = onRestore,
                 onRemove = onRemove

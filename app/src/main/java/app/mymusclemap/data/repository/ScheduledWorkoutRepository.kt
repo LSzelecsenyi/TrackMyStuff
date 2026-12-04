@@ -87,7 +87,7 @@ class ScheduledWorkoutRepository(
 
     suspend fun reschedule(id: Long, date: LocalDate): RescheduleWorkoutResult = mutex.withLock {
         val existing = scheduledWorkoutDao.getEntity(id) ?: return RescheduleWorkoutResult.NotFound
-        if (existing.cancelledAt != null) {
+        if (existing.cancelledAt != null || existing.entitlementSuspendedOn != null) {
             return RescheduleWorkoutResult.NotFound
         }
         if (existing.activationId != null || existing.slotId != null || existing.nominalDate != null) {
@@ -117,7 +117,7 @@ class ScheduledWorkoutRepository(
 
     suspend fun unschedule(id: Long): UnscheduleWorkoutResult = mutex.withLock {
         val existing = scheduledWorkoutDao.getEntity(id) ?: return UnscheduleWorkoutResult.NotFound
-        if (existing.cancelledAt != null) {
+        if (existing.cancelledAt != null || existing.entitlementSuspendedOn != null) {
             return UnscheduleWorkoutResult.NotFound
         }
         if (sessionDao.getSessionIdByScheduledWorkoutId(id) != null) {

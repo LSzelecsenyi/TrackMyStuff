@@ -124,7 +124,7 @@ class ProInfoScreenLayoutTest {
         composeRule.onNodeWithText(testString(R.string.pro_info_scheduling_title)).assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.pro_info_scheduling_body)).assertIsDisplayed()
         composeRule.onNodeWithTag(PRO_INFO_HIGHLIGHTS).assertIsDisplayed()
-        composeRule.onNodeWithText(testString(R.string.pro_info_scheduling_schedule)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.pro_info_scheduling_recurring)).assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.pro_info_title)).assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.pro_info_statistics_title)).assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.pro_info_statistics_body)).assertDoesNotExist()

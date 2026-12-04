@@ -642,6 +642,7 @@ fun WeightTrackerNavHost(
                         achievementsViewModel.closeBadge()
                         navController.navigateInternal(AppRoutes.ACHIEVEMENTS)
                     },
+                    onOpenPlan = { navController.navigateRoot(AppRoutes.PLAN) },
                     overviewAchievements = overviewAchievements,
                     onDisplayedMonthChange = viewModel::showMonth,
                     onSetWeeklyGoal = viewModel::setWeeklyGoal,
@@ -1350,7 +1351,8 @@ fun WeightTrackerNavHost(
                             },
                             onSessionStarted = { sessionId ->
                                 navController.openActiveWorkout(sessionId)
-                            }
+                            },
+                            onExplorePro = { navController.navigateInternal(AppRoutes.PRO_BENEFITS) }
                         )
                     },
                     schedules = {
@@ -1389,6 +1391,7 @@ fun WeightTrackerNavHost(
                             onRequestDeactivate = scheduleViewModel::requestDeactivate,
                             onConfirmDeactivate = scheduleViewModel::confirmDeactivate,
                             onDismissDeactivate = scheduleViewModel::dismissDeactivate,
+                            onExplorePro = { navController.navigateInternal(AppRoutes.PRO_BENEFITS) },
                             embedded = true
                         )
                     }
@@ -1433,7 +1436,8 @@ fun WeightTrackerNavHost(
                     onConfirmWeekReplace = editorViewModel::confirmWeekReplace,
                     onDismissWeekReplace = editorViewModel::dismissWeekReplace,
                     onDismissGeometry = editorViewModel::dismissGeometry,
-                    onMessageConsumed = editorViewModel::consumeMessage
+                    onMessageConsumed = editorViewModel::consumeMessage,
+                    onExplorePro = { navController.navigateInternal(AppRoutes.PRO_BENEFITS) }
                 )
             }
             composable(AppRoutes.EXERCISES) { entry ->
@@ -1837,7 +1841,11 @@ fun WeightTrackerNavHost(
     hubState.lockedFeature?.let { feature ->
         ProInfoSheet(
             feature = feature,
-            onDismiss = workoutHubViewModel::consumeLockedFeature
+            onDismiss = workoutHubViewModel::consumeLockedFeature,
+            onExplore = {
+                workoutHubViewModel.consumeLockedFeature()
+                navController.navigateInternal(AppRoutes.PRO_BENEFITS)
+            }
         )
     }
     val canonicalRoute = AppNavigation.canonicalRoute(currentRoute)

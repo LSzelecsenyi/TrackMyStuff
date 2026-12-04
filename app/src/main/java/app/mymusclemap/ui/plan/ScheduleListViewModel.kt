@@ -192,9 +192,6 @@ class ScheduleListViewModel(
     }
 
     fun requestDelete(item: ScheduleSummary) {
-        if (!guardManage()) {
-            return
-        }
         if (item.active) {
             blockedActive.value = item
         } else {
@@ -209,9 +206,6 @@ class ScheduleListViewModel(
 
     fun confirmDelete() {
         val item = pendingDelete.value ?: return
-        if (!guardManage()) {
-            return
-        }
         viewModelScope.launch {
             pendingDelete.value = null
             when (store.delete(item.id)) {

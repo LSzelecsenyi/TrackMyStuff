@@ -3,6 +3,7 @@ package app.mymusclemap.ui.plan
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,9 +27,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.rememberDatePickerState
@@ -77,12 +80,15 @@ import kotlinx.coroutines.launch
 internal const val PLAN_CALENDAR_PAGER = "plan-calendar-pager"
 internal const val PLAN_CALENDAR_EXPAND = "plan-calendar-expand"
 internal const val PLAN_CALENDAR_LIST = "plan-calendar-list"
+internal const val PLAN_CALENDAR_LOCKED = "plan-calendar-locked"
+internal const val PLAN_CALENDAR_UPGRADE = "plan-calendar-upgrade"
 
 @Composable
 fun PlanCalendarDestination(
     factory: ViewModelProvider.Factory,
     onOpenSession: (Long) -> Unit,
     onSessionStarted: (Long) -> Unit = {},
+    onExplorePro: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val viewModel: PlanCalendarViewModel = viewModel(factory = factory)
@@ -123,6 +129,7 @@ fun PlanCalendarDestination(
         onRemove = viewModel::beginRemove,
         onDismissNotice = viewModel::dismissNotice,
         onStart = viewModel::start,
+        onExplorePro = onExplorePro,
         modifier = modifier
     )
     PlanCalendarDialogs(
@@ -163,12 +170,17 @@ fun PlanCalendarPane(
     onManualReplace: ((PlanWorkoutAction.Manual) -> Unit)? = null,
     onRemove: ((PlanWorkoutAction.Manual) -> Unit)? = null,
     onDismissNotice: () -> Unit = {},
-    onStart: (PlanWorkoutRow) -> Unit = {}
+    onStart: (PlanWorkoutRow) -> Unit = {},
+    onExplorePro: () -> Unit = {}
 ) {
+    var savedPage by rememberSaveable { mutableIntStateOf(PlanCalendarRange.CenterPage) }
     val pagerState = rememberPagerState(
-        initialPage = PlanCalendarRange.CenterPage,
+        initialPage = savedPage,
         pageCount = { PlanCalendarRange.PageCount }
     )
+    LaunchedEffect(pagerState.currentPage) {
+        savedPage = pagerState.currentPage
+    }
     val scope = rememberCoroutineScope()
     var anchoredToday by remember { mutableStateOf(today) }
     LaunchedEffect(today) {
@@ -256,55 +268,123 @@ fun PlanCalendarPane(
                 }
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = AppDimens.sectionGap, bottom = AppDimens.itemGap),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = UiFormatters.longDateWithWeekday(selectedDate),
-                style = AppTypeTokens.sectionTitle,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f)
+        key(selectedDate) {
+            SelectedDay(
+                selectedDate = selectedDate,
+                today = today,
+                rows = rows,
+                canEdit = canEdit,
+                failed = failed,
+                notice = notice,
+                onAdd = onAdd,
+                onOpenSession = onOpenSession,
+                onMove = onMove,
+                onReplace = onReplace,
+                onSkip = onSkip,
+                onRestore = onRestore,
+                onManualDate = onManualDate,
+                onManualReplace = onManualReplace,
+                onRemove = onRemove,
+                onDismissNotice = onDismissNotice,
+                onStart = onStart,
+                onExplorePro = onExplorePro
             )
-            if (canEdit && onAdd != null) {
-                TextButton(
-                    onClick = onAdd,
-                    modifier = Modifier.testTag("plan-add-workout")
-                ) {
-                    Text(stringResource(R.string.plan_calendar_add))
-                }
+        }
+    }
+}
+
+@Composable
+private fun SelectedDay(
+    selectedDate: LocalDate,
+    today: LocalDate,
+    rows: List<PlanWorkoutRow>,
+    canEdit: Boolean,
+    failed: Boolean,
+    notice: PlanCalendarNotice?,
+    onAdd: (() -> Unit)?,
+    onOpenSession: (Long) -> Unit,
+    onMove: ((PlanWorkoutAction.Recurring) -> Unit)?,
+    onReplace: ((PlanWorkoutAction.Recurring) -> Unit)?,
+    onSkip: ((PlanWorkoutAction.Recurring) -> Unit)?,
+    onRestore: ((PlanWorkoutAction.Recurring) -> Unit)?,
+    onManualDate: ((PlanWorkoutAction.Manual) -> Unit)?,
+    onManualReplace: ((PlanWorkoutAction.Manual) -> Unit)?,
+    onRemove: ((PlanWorkoutAction.Manual) -> Unit)?,
+    onDismissNotice: () -> Unit,
+    onStart: (PlanWorkoutRow) -> Unit,
+    onExplorePro: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = AppDimens.sectionGap, bottom = AppDimens.itemGap),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = UiFormatters.longDateWithWeekday(selectedDate),
+            style = AppTypeTokens.sectionTitle,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("plan-selected-$selectedDate")
+        )
+        if (canEdit && onAdd != null) {
+            TextButton(
+                onClick = onAdd,
+                modifier = Modifier.testTag("plan-add-workout")
+            ) {
+                Text(stringResource(R.string.plan_calendar_add))
             }
         }
-        notice?.let { current ->
+    }
+    if (!canEdit) {
+        Text(
+            text = stringResource(R.string.plan_calendar_locked),
+            style = AppTypeTokens.sectionSubtitle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(bottom = AppDimens.headerStackGap)
+                .testTag(PLAN_CALENDAR_LOCKED)
+        )
+        TextButton(
+            onClick = onExplorePro,
+            modifier = Modifier
+                .defaultMinSize(minHeight = AppDimens.minTouch)
+                .padding(bottom = AppDimens.itemGap)
+                .testTag(PLAN_CALENDAR_UPGRADE)
+        ) {
+            Text(stringResource(R.string.timed_set_explore_pro))
+        }
+    }
+    notice?.takeUnless { !canEdit && it == PlanCalendarNotice.ReadOnly }?.let { current ->
+        Text(
+            text = stringResource(current.messageRes()),
+            style = AppTypeTokens.sectionSubtitle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(bottom = AppDimens.itemGap)
+                .clickable { onDismissNotice() }
+                .testTag("plan-calendar-notice")
+        )
+    }
+    if (failed) {
+        Text(
+            text = stringResource(R.string.plan_calendar_failed),
+            style = AppTypeTokens.sectionSubtitle,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+    Column(modifier = Modifier.testTag(PLAN_CALENDAR_LIST)) {
+        if (rows.isEmpty()) {
             Text(
-                text = stringResource(current.messageRes()),
+                text = stringResource(R.string.plan_calendar_empty),
                 style = AppTypeTokens.sectionSubtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(bottom = AppDimens.itemGap)
-                    .clickable { onDismissNotice() }
-                    .testTag("plan-calendar-notice")
+                modifier = Modifier.testTag("plan-calendar-empty")
             )
-        }
-        if (failed) {
-            Text(
-                text = stringResource(R.string.plan_calendar_failed),
-                style = AppTypeTokens.sectionSubtitle,
-                color = MaterialTheme.colorScheme.error
-            )
-        }
-        Column(modifier = Modifier.testTag(PLAN_CALENDAR_LIST)) {
-            if (rows.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.plan_calendar_empty),
-                    style = AppTypeTokens.sectionSubtitle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("plan-calendar-empty")
-                )
-            } else {
-                rows.forEach { row ->
+        } else {
+            rows.forEach { row ->
+                key(row.key) {
                     PlanWorkoutCard(
                         row = row,
                         onOpenSession = onOpenSession,

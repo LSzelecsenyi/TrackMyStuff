@@ -414,6 +414,36 @@ class DaySheetFactoryTest {
         assertTrue(state.scheduledWorkouts.isEmpty())
     }
 
+    @Test
+    fun aVirtualPlanRowStaysVisibleWhenNoStoredScheduleExplainsTheDay() {
+        val today = LocalDate.of(2026, 4, 9)
+        val names = app.mymusclemap.domain.DaySheetFactory.unexplainedPlanNames(
+            rows = listOf(
+                app.mymusclemap.domain.schedule.PlanWorkoutRow(
+                    key = "virtual",
+                    templateName = "Push",
+                    source = app.mymusclemap.domain.schedule.PlanWorkoutSource.Schedule(
+                        "Strength",
+                        app.mymusclemap.domain.workout.ScheduleCycleMode.WEEKLY,
+                        3,
+                        7
+                    ),
+                    status = app.mymusclemap.domain.workout.ScheduledWorkoutStatus.PLANNED,
+                    sessionId = null
+                ),
+                app.mymusclemap.domain.schedule.PlanWorkoutRow(
+                    key = "stored",
+                    templateName = "Pull",
+                    source = app.mymusclemap.domain.schedule.PlanWorkoutSource.None,
+                    status = app.mymusclemap.domain.workout.ScheduledWorkoutStatus.PLANNED,
+                    sessionId = null
+                )
+            ),
+            scheduledWorkouts = listOf(scheduled(1, today, "Pull"))
+        )
+        assertEquals(listOf("Push"), names)
+    }
+
     private fun scheduled(
         id: Long,
         date: LocalDate,

@@ -53,6 +53,7 @@ internal const val PRO_INFO_ROOT = "pro-info-root"
 internal const val PRO_INFO_TITLE = "pro-info-title"
 internal const val PRO_INFO_BODY = "pro-info-body"
 internal const val PRO_INFO_DISMISS = "pro-info-dismiss"
+internal const val PRO_INFO_EXPLORE = "pro-info-explore"
 internal const val PRO_INFO_SHEET = "pro-info-sheet"
 internal const val PRO_INFO_HIGHLIGHTS = "pro-info-highlights"
 
@@ -62,6 +63,7 @@ fun ProInfoContent(
     feature: AppFeature? = null,
     onDismiss: (() -> Unit)? = null,
     dismissTextRes: Int = R.string.action_ok,
+    onExplore: (() -> Unit)? = null,
     showHeading: Boolean = true
 ) {
     val copy = feature.proInfoCopy()
@@ -120,14 +122,18 @@ fun ProInfoContent(
         if (onDismiss != null) {
             Spacer(Modifier.height(AppDimens.sectionGap))
             Button(
-                onClick = onDismiss,
+                onClick = onExplore ?: onDismiss,
                 shape = AppShapeTokens.button,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = AppDimens.minTouch)
-                    .testTag(PRO_INFO_DISMISS)
+                    .testTag(if (onExplore == null) PRO_INFO_DISMISS else PRO_INFO_EXPLORE)
             ) {
-                Text(stringResource(dismissTextRes))
+                Text(
+                    stringResource(
+                        if (onExplore == null) dismissTextRes else R.string.timed_set_explore_pro
+                    )
+                )
             }
         }
     }
@@ -175,7 +181,8 @@ fun ProInfoScreen(
 fun ProInfoSheet(
     onDismiss: () -> Unit,
     feature: AppFeature? = null,
-    dismissTextRes: Int = R.string.action_ok
+    dismissTextRes: Int = R.string.action_ok,
+    onExplore: (() -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -187,6 +194,7 @@ fun ProInfoSheet(
             feature = feature,
             onDismiss = onDismiss,
             dismissTextRes = dismissTextRes,
+            onExplore = onExplore,
             modifier = Modifier
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)

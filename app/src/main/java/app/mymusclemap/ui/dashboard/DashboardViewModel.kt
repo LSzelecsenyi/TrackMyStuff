@@ -26,6 +26,7 @@ import app.mymusclemap.domain.WeightParseError
 import app.mymusclemap.domain.WeightParser
 import app.mymusclemap.domain.calendar.MonthGrid
 import app.mymusclemap.domain.calendar.MonthGridCalculator
+import app.mymusclemap.domain.schedule.PlanCalendarWindow
 import app.mymusclemap.domain.schedule.PlanDayState
 import app.mymusclemap.domain.schedule.SchedulingAccess
 import app.mymusclemap.domain.locale.LocalizedLabelOrder
@@ -268,7 +269,7 @@ class DashboardViewModel(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val overviewMarks: Flow<Map<LocalDate, PlanDayState>?> =
+    private val overviewPlan: Flow<PlanCalendarWindow?> =
         if (planCalendar == null) {
             flowOf(null)
         } else {
@@ -284,7 +285,7 @@ class DashboardViewModel(
                     MonthGridCalculator.gridEnd(month),
                     today,
                     access
-                ).map { window -> window.days }
+                )
             }
         }
 
@@ -356,8 +357,8 @@ class DashboardViewModel(
             combine(completedCounts, dayWorkouts, weekSessions) { counts, workouts, week ->
                 SessionSignals(counts, workouts, week)
             },
-            combine(scheduleSignals, dateProvider.observeToday(), overviewMarks) { schedules, today, marks ->
-                Triple(schedules, today, marks)
+            combine(scheduleSignals, dateProvider.observeToday(), overviewPlan) { schedules, today, plan ->
+                Triple(schedules, today, plan)
             }
         ) { items, chromeState, deleteConfirm, sessions, schedulesAndToday ->
             val schedules = schedulesAndToday.first
@@ -376,14 +377,20 @@ class DashboardViewModel(
                     today = today,
                     completedWorkoutCounts = sessions.counts,
                     plannedWorkoutCounts = schedules.plannedCounts
-                ).applyOverviewMarks(schedulesAndToday.third),
+                ).applyOverviewMarks(schedulesAndToday.third?.days),
                 daySheet = chromeState.selectedDay?.let { date ->
-                    DaySheetFactory.create(
+                    val created = DaySheetFactory.create(
                         date = date,
                         measurements = items,
                         today = today,
                         workouts = sessions.dayWorkouts,
                         scheduledWorkouts = schedules.daySchedules
+                    )
+                    created.copy(
+                        planLabels = DaySheetFactory.unexplainedPlanNames(
+                            rows = schedulesAndToday.third?.rows?.get(date).orEmpty(),
+                            scheduledWorkouts = created.scheduledWorkouts
+                        )
                     )
                 },
                 showDayDeleteConfirm = deleteConfirm,

@@ -175,6 +175,20 @@ class ScheduledWorkoutRepositoryRoomTest {
     }
 
     @Test
+    fun aSuspendedManualCannotBeRescheduledOrCancelled() = runTest {
+        val templateId = savePush("Push A")
+        val id = (scheduled.schedule(templateId, today) as ScheduleWorkoutResult.Scheduled).id
+        val row = database.scheduledWorkoutDao().getEntity(id)!!
+        database.scheduledWorkoutDao().update(row.copy(entitlementSuspendedOn = today.toString()))
+        assertEquals(RescheduleWorkoutResult.NotFound, scheduled.reschedule(id, today.plusDays(2)))
+        assertEquals(UnscheduleWorkoutResult.NotFound, scheduled.unschedule(id))
+        val kept = database.scheduledWorkoutDao().getEntity(id)!!
+        assertEquals(today.toString(), kept.scheduledDate)
+        assertEquals(today.toString(), kept.entitlementSuspendedOn)
+        assertNull(kept.cancelledAt)
+    }
+
+    @Test
     fun aSuspendedManualCannotStartAndTheReplacementLinksItsOwnSession() = runTest {
         val templateId = savePush("Push A")
         val suspendedId = (scheduled.schedule(templateId, today) as ScheduleWorkoutResult.Scheduled).id

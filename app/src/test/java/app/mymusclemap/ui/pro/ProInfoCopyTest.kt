@@ -91,9 +91,12 @@ class ProInfoCopyTest {
         assertEquals(R.string.pro_info_scheduling_body, scheduling.bodyRes)
         assertEquals(
             listOf(
-                R.string.pro_info_scheduling_schedule,
-                R.string.pro_info_scheduling_reschedule,
-                R.string.pro_info_scheduling_history_stays
+                R.string.pro_info_scheduling_recurring,
+                R.string.pro_info_scheduling_cycles,
+                R.string.pro_info_scheduling_multiple,
+                R.string.pro_info_scheduling_adjust,
+                R.string.pro_info_scheduling_calendar,
+                R.string.pro_info_scheduling_adherence
             ),
             scheduling.highlights
         )

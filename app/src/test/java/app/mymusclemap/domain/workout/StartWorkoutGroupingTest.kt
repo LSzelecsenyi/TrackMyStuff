@@ -102,6 +102,14 @@ class StartWorkoutGroupingTest {
         assertEquals(listOf(1L), grouped.todayPlanned.map { it.templateId })
         assertEquals(listOf(2L), grouped.available.map { it.template.id })
         assertTrue(grouped.locked.isEmpty())
+        assertEquals(
+            listOf(2L),
+            StartWorkoutGrouping.pickerTemplates(plans, grouped, canSchedule = true).map { it.template.id }
+        )
+        assertEquals(
+            listOf(1L, 2L),
+            StartWorkoutGrouping.pickerTemplates(plans, grouped, canSchedule = false).map { it.template.id }
+        )
     }
 
     private fun decide(

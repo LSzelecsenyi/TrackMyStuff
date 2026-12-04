@@ -1,7 +1,9 @@
 package app.mymusclemap.domain
 
 import app.mymusclemap.domain.model.WeightMeasurement
+import app.mymusclemap.domain.schedule.PlanWorkoutRow
 import app.mymusclemap.domain.workout.ScheduledWorkout
+import app.mymusclemap.domain.workout.ScheduledWorkoutStatus
 import app.mymusclemap.domain.workout.SessionStatus
 import app.mymusclemap.domain.workout.WorkoutSessionSummary
 import java.time.LocalDate
@@ -12,6 +14,7 @@ data class DaySheetState(
     val differenceFromPreviousKg: Double?,
     val workouts: List<WorkoutSessionSummary> = emptyList(),
     val scheduledWorkouts: List<ScheduledWorkout> = emptyList(),
+    val planLabels: List<String> = emptyList(),
     val canRecordWeight: Boolean = true
 ) {
     val hasMeasurement: Boolean get() = measurement != null
@@ -43,6 +46,29 @@ object DaySheetFactory {
             scheduledWorkouts = remainingScheduled(scheduledWorkouts, completed),
             canRecordWeight = !date.isAfter(today)
         )
+    }
+
+    /**
+     * Names of projected plan rows that the materialized schedule list does not already show.
+     * A virtual occurrence can mark the Overview day before it is stored.
+     */
+    fun unexplainedPlanNames(
+        rows: List<PlanWorkoutRow>,
+        scheduledWorkouts: List<ScheduledWorkout>
+    ): List<String> {
+        val remaining = scheduledWorkouts.map { it.templateName }.toMutableList()
+        return rows.mapNotNull { row ->
+            if (row.skipped || row.status == ScheduledWorkoutStatus.COMPLETED) {
+                return@mapNotNull null
+            }
+            val match = remaining.indexOf(row.templateName)
+            if (match >= 0) {
+                remaining.removeAt(match)
+                null
+            } else {
+                row.templateName
+            }
+        }
     }
 
     /**
