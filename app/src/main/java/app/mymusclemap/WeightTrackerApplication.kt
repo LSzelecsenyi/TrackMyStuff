@@ -67,6 +67,7 @@ class WeightTrackerApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        QaOutboundGate.arm(this)
         languages = LanguagePreferences(this)
         unitSystems = UnitSystemPreferences(this)
         bodyModels = MuscleMapBodyModelPreferences(this)

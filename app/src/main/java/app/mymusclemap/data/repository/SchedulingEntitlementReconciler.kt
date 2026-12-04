@@ -24,6 +24,10 @@ import java.time.temporal.ChronoUnit
  * for this account. [sources] must be the raw entitlement sources: the debug composition
  * and the debug effective overlay are not an authority for a persistent stop.
  * Repeated calls leave stopped periods and suspended rows unchanged, and never reopen them.
+ *
+ * [SchedulingReconciliationPolicy] is variant-specific. Release always allows reconciliation.
+ * Debug skips it only while the isolated QA marker is present, so missing Play coverage
+ * cannot invent an entitlement stop. A debug test can force one real reconciliation.
  */
 class SchedulingEntitlementReconciler(
     private val database: WeightDatabase,
@@ -36,6 +40,9 @@ class SchedulingEntitlementReconciler(
     private var trustedSubscriptionExpiry: Instant? = null
 
     suspend fun reconcile() {
+        if (!SchedulingReconciliationPolicy.allowed()) {
+            return
+        }
         val now = clock.instant().truncatedTo(ChronoUnit.MILLIS)
         val evidence = subscriptionEvidence()
         val currentSources = sources()

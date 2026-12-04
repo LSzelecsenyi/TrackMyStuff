@@ -11,6 +11,9 @@ object BillingGatewaySelection {
     fun mode(): String = BuildConfig.STRICT_DEBUG_BILLING
 
     fun create(context: Context): BillingGateway {
+        if (app.mymusclemap.qa.QaIsolation.isActive(context)) {
+            return FakeBillingGateway("UNAVAILABLE")
+        }
         val mode = mode()
         if (mode == "REAL") {
             return PlayBillingGateway(context, BillingProducts.configured())

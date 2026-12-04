@@ -1,5 +1,6 @@
 package app.mymusclemap.data.auth
 
+import app.mymusclemap.QaOutboundGate
 import app.mymusclemap.data.founder.BackendFounderSnapshot
 import app.mymusclemap.data.founder.FounderWorkoutObservation
 import app.mymusclemap.data.founder.FounderWorkoutSubmission
@@ -18,9 +19,9 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 fun strictOkHttpClient(): OkHttpClient {
-    return OkHttpClient.Builder()
-        .callTimeout(20, TimeUnit.SECONDS)
-        .build()
+    return QaOutboundGate.apply(
+        OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS)
+    ).build()
 }
 
 interface StrictBackendApi {

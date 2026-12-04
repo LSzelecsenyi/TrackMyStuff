@@ -380,6 +380,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
             includeTestsMatching("app.mymusclemap.ProDiscoveryDebugSelectionReleaseTest")
             includeTestsMatching("app.mymusclemap.WelcomeBackDebugSelectionReleaseTest")
             includeTestsMatching("app.mymusclemap.BillingGatewaySelectionReleaseTest")
+            includeTestsMatching("app.mymusclemap.QaReleaseBoundaryTest")
         }
     }
     systemProperty("demo.backup.write", (findProperty("demo.backup.write") ?: "false").toString())
@@ -443,6 +444,13 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.health.connect.testing)
     testImplementation(libs.androidx.glance.appwidget.testing)
+
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
 
 fun configuredBillingProductIds(raw: String): List<String> {

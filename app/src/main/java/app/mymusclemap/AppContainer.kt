@@ -122,7 +122,7 @@ class AppContainer(
     private val clock: Clock = SystemWallClock()
     private val systemDates = SystemDateProvider(clock)
     val dateProvider: DateProvider = systemDates
-    private val database = WeightDatabase.create(
+    internal val database = WeightDatabase.create(
         appContext,
         app.mymusclemap.domain.account.accountDatabaseName(accountUserId)
     )

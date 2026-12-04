@@ -101,6 +101,7 @@ class MainActivity : AppCompatActivity() {
         // replaced the decor view after the earlier call.
         initializeViewTreeOwners()
         setContent {
+            ProvideTestTags {
             initializeViewTreeOwners()
             val openProblem by app.databaseOpenProblem.collectAsStateWithLifecycle()
             if (container == null) {
@@ -123,7 +124,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     WelcomeGate(app)
                 }
-                return@setContent
+                return@ProvideTestTags
             }
             val appearance by container.themePreferences.appearance.collectAsStateWithLifecycle(
                 initialValue = AppearanceSettings.Default
@@ -365,6 +366,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+            }
     }
 
     override fun onStart() {

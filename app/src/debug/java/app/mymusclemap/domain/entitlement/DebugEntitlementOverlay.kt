@@ -8,6 +8,10 @@ import kotlinx.coroutines.flow.StateFlow
  * In-memory view of an already resolved entitlement. Nothing here is written to
  * Play subscription storage, Founder grants, trials, or promotional records.
  */
+fun writeDebugEntitlementMode(context: Context, mode: DebugEntitlementMode) {
+    DebugEntitlementPreferenceStore(context).write(DebugEntitlementControl(mode = mode))
+}
+
 internal object DebugEntitlementOverlay {
     fun apply(actual: EffectiveEntitlement, mode: DebugEntitlementMode): EffectiveEntitlement {
         return when (mode) {
