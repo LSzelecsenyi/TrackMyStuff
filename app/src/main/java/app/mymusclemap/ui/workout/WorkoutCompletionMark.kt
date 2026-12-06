@@ -5,7 +5,6 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,25 +13,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import android.content.Context
 import android.provider.Settings
-import app.mymusclemap.ui.theme.WorkoutColors
+import app.mymusclemap.ui.theme.StrictBrand
 import kotlin.math.pow
 
 internal const val WORKOUT_COMPLETE_MARK = "workout-complete-mark"
+
+internal fun systemReducedMotion(context: Context): Boolean {
+    val scale = runCatching {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        )
+    }.getOrDefault(1f)
+    return scale <= 0f
+}
 
 internal object WorkoutCompletionMarkTimeline {
     const val CheckDurationMs = 300
@@ -87,20 +95,12 @@ internal fun WorkoutCompletionMark(
     playAnimation: Boolean = true
 ) {
     val context = LocalContext.current
-    val animatorScale = remember {
-        runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
-            )
-        }.getOrDefault(1f)
-    }
+    val animatorOff = remember { systemReducedMotion(context) }
     var settled by rememberSaveable { mutableStateOf(false) }
-    val reducedMotion = !playAnimation || animatorScale <= 0f || settled
+    val reducedMotion = !playAnimation || animatorOff || settled
     val elapsed = remember { Animatable(if (reducedMotion) WorkoutCompletionMarkTimeline.TotalDurationMs.toFloat() else 0f) }
-    LaunchedEffect(playAnimation, animatorScale) {
-        if (!playAnimation || animatorScale <= 0f || settled) {
+    LaunchedEffect(playAnimation, animatorOff) {
+        if (!playAnimation || animatorOff || settled) {
             elapsed.snapTo(WorkoutCompletionMarkTimeline.TotalDurationMs.toFloat())
             settled = true
             return@LaunchedEffect
@@ -114,13 +114,17 @@ internal fun WorkoutCompletionMark(
     }
     val progress = WorkoutCompletionMarkTimeline.at(
         elapsed.value.toLong(),
-        !playAnimation || animatorScale <= 0f || settled
+        reducedMotion
     )
-    val accent = WorkoutColors.accent(MaterialTheme.colorScheme.background.luminance())
+    val fade = when {
+        reducedMotion || progress.circleFraction > 0f -> 1f
+        else -> progress.checkFraction
+    }
     Canvas(
         modifier = modifier
-            .size(76.dp)
+            .size(36.dp)
             .graphicsLayer {
+                alpha = fade
                 scaleX = progress.scale
                 scaleY = progress.scale
             }
@@ -128,31 +132,14 @@ internal fun WorkoutCompletionMark(
             .testTag(WORKOUT_COMPLETE_MARK)
     ) {
         val stroke = Stroke(
-            width = 3.dp.toPx(),
+            width = 2.25.dp.toPx(),
             cap = StrokeCap.Round,
             join = StrokeJoin.Round
         )
-        val inset = stroke.width / 2f
+        drawCircle(color = StrictBrand.lime, radius = size.minDimension / 2f)
+        val inset = size.minDimension * 0.22f
         val bounds = Rect(inset, inset, size.width - inset, size.height - inset)
-        if (progress.circleFraction > 0f) {
-            drawArc(
-                color = accent,
-                startAngle = -90f,
-                sweepAngle = 360f * progress.circleFraction,
-                useCenter = false,
-                topLeft = Offset(bounds.left, bounds.top),
-                size = bounds.size,
-                style = stroke
-            )
-        }
-        if (progress.checkFraction > 0f) {
-            val check = checkPath(bounds)
-            val measure = PathMeasure()
-            measure.setPath(check, false)
-            val segment = Path()
-            measure.getSegment(0f, measure.length * progress.checkFraction, segment, true)
-            drawPath(segment, accent, style = stroke)
-        }
+        drawPath(checkPath(bounds), color = StrictBrand.dark, style = stroke)
     }
 }
 

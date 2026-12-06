@@ -37,6 +37,10 @@ import app.mymusclemap.data.promotion.WelcomeBackClient
 import app.mymusclemap.data.promotion.WelcomeBackCoordinator
 import app.mymusclemap.data.promotion.WelcomeBackCoverage
 import app.mymusclemap.domain.entitlement.EntitlementResolver
+import app.mymusclemap.domain.entitlement.FounderAuthorityLookup
+import app.mymusclemap.domain.entitlement.FounderLookupEvent
+import app.mymusclemap.domain.entitlement.founderAbsenceUnverified
+import app.mymusclemap.domain.entitlement.nextFounderLookup
 import app.mymusclemap.domain.entitlement.ProDiscoveryCoverage
 import app.mymusclemap.domain.entitlement.ProDiscoveryPolicy
 import app.mymusclemap.domain.entitlement.ProDiscoverySnapshot
@@ -270,6 +274,12 @@ class AppContainer(
     val founderProgramStore = FounderProgramStore(appContext, accountUserId)
     private val entitlementRevision = MutableStateFlow(0)
     private val subscriptionRefreshFinished = AtomicBoolean(false)
+    private val founderCacheLoaded = AtomicBoolean(false)
+    private val founderAuthoritySettled = AtomicBoolean(false)
+    private val founderAuthorityRefreshInProgress = AtomicBoolean(false)
+    // Process-local. HTTP 401 also clears the session, and startup then leaves this
+    // account database closed, so losing this flag on restart is not a Free downgrade.
+    private val founderLookup = AtomicReference(FounderAuthorityLookup.Unread)
     val entitlementRevisions: kotlinx.coroutines.flow.StateFlow<Int> get() = entitlementRevision
     private val founderAuthorityRefresh = Mutex()
     private val founderCacheScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -419,7 +429,8 @@ class AppContainer(
         clock = clock,
         sources = { entitlementComposer.sources() },
         subscriptionEvidence = { currentSubscriptionEvidence() },
-        continuity = { currentContinuityHistory() }
+        continuity = { currentContinuityHistory() },
+        founderAuthorityPending = { founderAuthorityUnresolved() }
     )
     init {
         proDiscovery.coverage = {
@@ -650,6 +661,7 @@ class AppContainer(
     suspend fun restoreFounderEntitlementCache() {
         authenticatedUserId.set(strictAccount.sessions.read()?.userId)
         founderEntitlementCache.load()
+        founderCacheLoaded.set(true)
         founderRecognition.load()
         founderApprovalCelebrations.load()
         proDiscoveryReal.load()
@@ -779,9 +791,52 @@ class AppContainer(
      * is already backend-owned. One refresh runs at a time.
      */
     suspend fun refreshAccountAuthorityFromBackend() {
-        founderAuthorityRefresh.withLock {
-            accountAuthorityRefresh.refresh()
+        try {
+            founderAuthorityRefresh.withLock {
+                founderAuthorityRefreshInProgress.set(true)
+                try {
+                    val call = try {
+                        accountAuthorityRefresh.refresh()
+                    } catch (error: Throwable) {
+                        noteFounderLookup(FounderEntitlementCall.Unavailable)
+                        throw error
+                    }
+                    noteFounderLookup(call)
+                } finally {
+                    founderAuthorityRefreshInProgress.set(false)
+                    founderAuthoritySettled.set(true)
+                }
+            }
+        } finally {
+            // Billing has already produced this process's subscription evidence.
+            // A cold start reconciles from refreshBilling after this returns, so a
+            // stale snapshot is not applied before that refresh.
+            if (subscriptionRefreshFinished.get()) {
+                schedulingEntitlementReconciler.reconcile()
+            }
         }
+    }
+
+    /**
+     * Founder authority is not a verified absence until the cache has been read and a
+     * successful entitlement payload has been applied. A failed or rejected lookup is not
+     * that payload. Scheduling still maintains another verified Pro source.
+     */
+    private fun founderAuthorityUnresolved(): Boolean {
+        return !founderCacheLoaded.get() ||
+            founderAuthorityRefreshInProgress.get() ||
+            !founderAuthoritySettled.get() ||
+            founderAbsenceUnverified(founderLookup.get(), founderEntitlementCache.current(), clock.instant())
+    }
+
+    private fun noteFounderLookup(call: FounderEntitlementCall) {
+        val event = when (call) {
+            is FounderEntitlementCall.Loaded -> FounderLookupEvent.Loaded
+            FounderEntitlementCall.NoSession -> FounderLookupEvent.NoSession
+            FounderEntitlementCall.Unauthenticated -> FounderLookupEvent.Unauthenticated
+            FounderEntitlementCall.Unavailable -> FounderLookupEvent.Unavailable
+        }
+        founderLookup.set(nextFounderLookup(founderLookup.get(), event))
     }
 
     suspend fun flushFounderWorkoutOutbox(): FounderWorkoutFlush {

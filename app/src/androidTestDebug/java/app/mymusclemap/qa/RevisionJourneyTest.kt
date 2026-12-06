@@ -55,7 +55,7 @@ class RevisionJourneyTest {
         qa.clickText("Anchor")
         qa.waitTag("schedule-editor-root")
         qa.scrollToTag("schedule-editor-add-$friday")
-        qa.clickText(qa.string(R.string.schedule_editor_remove))
+        qa.clickText(qa.string(R.string.schedule_editor_delete))
         qa.clickSave()
         val revisions = qa.query("SELECT effectiveFrom FROM workout_schedule_revisions ORDER BY id")
         qa.openPlanCalendar()

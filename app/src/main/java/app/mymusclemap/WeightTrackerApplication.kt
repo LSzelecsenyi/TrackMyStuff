@@ -23,8 +23,8 @@ import app.mymusclemap.domain.locale.AppLanguagePolicy
 import app.mymusclemap.domain.locale.SystemLanguage
 import app.mymusclemap.ui.workout.AppForeground
 import kotlinx.coroutines.runBlocking
-import app.mymusclemap.domain.account.AppAuthState
 import app.mymusclemap.domain.account.accountDatabaseName
+import app.mymusclemap.domain.account.opensSignedInDatabase
 import app.mymusclemap.domain.account.resolveAppAuth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +81,7 @@ class WeightTrackerApplication : Application() {
         accounts = AccountDirectory(this)
         signIn = SignInCoordinator(this)
         resumePendingLocalDeletion()
-        if (startupDecision().state == AppAuthState.AUTHENTICATED) {
+        if (startupDecision().opensSignedInDatabase()) {
             openSignedInContainer()
         } else {
             inactiveMigrationFailures.value = AccountDatabaseMigrator(this).migrateAll().map { it.fileName }
@@ -141,8 +141,10 @@ class WeightTrackerApplication : Application() {
             opened.migrateLegacyTrial()
             opened.refreshProDiscoveryAuthority()
             opened.refreshPromotionAvailability()
-            opened.refreshBilling()
+            // Founder authority before billing. refreshBilling reconciles, and an
+            // untrusted Founder cache must not be stored as a verified Pro loss.
             opened.refreshAccountAuthorityFromBackend()
+            opened.refreshBilling()
             opened.appBackupRepository.recoverInterruptedPhotoRestore()
             opened.achievementRepository.reconcile()
             opened.entitlementRevisions.drop(1).collect {

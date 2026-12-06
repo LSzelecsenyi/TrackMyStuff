@@ -66,8 +66,7 @@ class CycleJourneyTest {
         if (qa.device.wait(Until.hasObject(By.text(qa.string(R.string.schedule_editor_copy_title))), 4_000)) {
             qa.clickText(qa.string(R.string.action_continue))
         }
-        qa.scrollUntilVisible(qa.string(R.string.schedule_editor_replace))
-        qa.clickText(qa.string(R.string.schedule_editor_replace))
+        qa.clickDesc(qa.format(R.string.schedule_editor_change, "Push Day"))
         qa.waitText(qa.string(R.string.schedule_editor_pick_title))
         val pull = qa.device.wait(
             Until.findObject(By.clazz("android.widget.Button").text("Pull Day")),

@@ -20,7 +20,13 @@ import java.time.ZoneId
 data class SchedulingCoverage(
     val grantsPro: Boolean,
     val openEnded: Boolean,
-    val exclusiveEnd: Instant?
+    val exclusiveEnd: Instant?,
+    /**
+     * Founder authority cannot prove a loss: the trust window elapsed, the cache is
+     * missing after a failed or rejected lookup, or refresh has not finished.
+     * Another verified Pro source may still maintain scheduling. Feature gates do not read this flag.
+     */
+    val founderAuthorityUnknown: Boolean = false
 )
 
 /**
@@ -48,7 +54,9 @@ data class ActivationPeriodState(
     val startsOn: LocalDate,
     val plannedEndsOn: LocalDate?,
     val stoppedOn: LocalDate?,
-    val stopReason: ScheduleStopReason?
+    val stopReason: ScheduleStopReason?,
+    /** Wall-clock insert time. Used only when it falls on [startsOn], to order an intraday gap. */
+    val createdAt: Instant? = null
 )
 
 data class ScheduledWorkoutEntitlementState(
@@ -56,7 +64,9 @@ data class ScheduledWorkoutEntitlementState(
     val scheduledDate: LocalDate,
     val cancelledAt: Long?,
     val entitlementSuspendedOn: LocalDate?,
-    val sessionStatus: SessionStatus?
+    val sessionStatus: SessionStatus?,
+    /** Null for a manual planned workout, which is not owned by an activation. */
+    val activationId: Long? = null
 )
 
 /** How the first ineligible calendar date is derived. Current grants are exclusive instants. */
@@ -106,28 +116,49 @@ data class SchedulingReconciliation(
  * An offline renewal that replaces the expiry before the next decision therefore leaves
  * scheduling active. A real gap that is healed before any of those observations is
  * indistinguishable from that renewal and is not inferred.
+ *
+ * An elapsed Founder cache trust window, or a missing cache after a failed lookup, is
+ * unknown authority. It does not grant Pro and it does not record a loss by itself.
+ * A verified active Play or Founder source still maintains scheduling. A loss is recorded
+ * only when no remaining source is known to cover the period. A trusted read that says
+ * Founder Pro is gone, or a genuine verified end of every other grant, still downgrades.
+ * An activation already stopped for entitlement is judged only until that stop, so a
+ * gap that has already been applied is not rediscovered through the current time.
  */
 object SchedulingEntitlementReconciliation {
     fun coverage(sources: EntitlementSources, now: Instant): SchedulingCoverage {
+        val founderAuthorityUnknown = sources.backendFounder.unknownFounderProAuthority(now)
         val decision = EntitlementResolver.resolve(sources, now)
         if (!decision.grantsPro) {
             return SchedulingCoverage(
                 grantsPro = false,
                 openEnded = false,
-                exclusiveEnd = latestPastBoundary(sources, now)
+                exclusiveEnd = latestPastBoundary(sources, now),
+                founderAuthorityUnknown = founderAuthorityUnknown
             )
         }
         if (decision.founderLifetime || decision.temporaryTesterPro) {
-            return SchedulingCoverage(grantsPro = true, openEnded = true, exclusiveEnd = null)
+            return SchedulingCoverage(
+                grantsPro = true,
+                openEnded = true,
+                exclusiveEnd = null,
+                founderAuthorityUnknown = founderAuthorityUnknown
+            )
         }
         val ends = activeFiniteEnds(sources, now, decision.founderProActive)
         if (ends.isEmpty()) {
-            return SchedulingCoverage(grantsPro = true, openEnded = true, exclusiveEnd = null)
+            return SchedulingCoverage(
+                grantsPro = true,
+                openEnded = true,
+                exclusiveEnd = null,
+                founderAuthorityUnknown = founderAuthorityUnknown
+            )
         }
         return SchedulingCoverage(
             grantsPro = true,
             openEnded = false,
-            exclusiveEnd = ends.maxOrNull()
+            exclusiveEnd = ends.maxOrNull(),
+            founderAuthorityUnknown = founderAuthorityUnknown
         )
     }
 
@@ -158,19 +189,20 @@ object SchedulingEntitlementReconciliation {
         workouts: List<ScheduledWorkoutEntitlementState>,
         history: ProContinuityHistory = ProContinuityHistory.Unknown
     ): SchedulingReconciliation {
+        val founderUnresolved = coverage.founderAuthorityUnknown
         val judgments = activations.mapNotNull { activation ->
             if (activation.stoppedOn != null && activation.stopReason != ScheduleStopReason.ENTITLEMENT) {
                 return@mapNotNull null
             }
             val finding = ProContinuity.between(
                 history = history,
-                fromInclusive = activation.startsOn.atStartOfDay(zone).toInstant(),
-                untilExclusive = now
+                fromInclusive = judgmentStart(activation, zone, history),
+                untilExclusive = judgmentEnd(activation, now, zone)
             )
             activation to finding
         }
         val gapFindings = judgments.filter { it.second.continuity == EntitlementContinuity.VERIFIED_GAP }
-        if (gapFindings.isNotEmpty()) {
+        if (!founderUnresolved && gapFindings.isNotEmpty()) {
             return stopForVerifiedGaps(now, zone, coverage, ledger, activations, workouts, gapFindings)
         }
         val anyUnknown = judgments.any { it.second.continuity == EntitlementContinuity.UNKNOWN }
@@ -184,7 +216,7 @@ object SchedulingEntitlementReconciliation {
             }
             return covered(now, coverage, ledger)
         }
-        if (subscriptionUnverified(evidence, now, subscriptionExpiryObserved)) {
+        if (founderUnresolved || subscriptionUnverified(evidence, now, subscriptionExpiryObserved)) {
             return SchedulingReconciliation.Deferred
         }
         val sourceEnd = coverage.exclusiveEnd?.takeIf { !it.isAfter(now) }
@@ -265,14 +297,7 @@ object SchedulingEntitlementReconciliation {
             }
         }
         val earliestGap = gapFindings.mapNotNull { it.second.gapStart }.minOrNull()
-        val firstIneligible = earliestGap?.let {
-            firstIneligibleDate(SchedulingBoundary.ExclusiveInstant(it), zone)
-        }
-        val suspensions = if (firstIneligible == null) {
-            emptyList()
-        } else {
-            suspendOutstanding(workouts, firstIneligible)
-        }
+        val suspensions = suspendForVerifiedGaps(now, zone, coverage, workouts, gapFindings)
         val base = if (coverage.grantsPro) {
             covered(now, coverage, ledger)
         } else {
@@ -290,10 +315,26 @@ object SchedulingEntitlementReconciliation {
         return base.copy(stops = stops, suspensions = suspensions)
     }
 
-    private fun suspendOutstanding(
+    /**
+     * Suspend only rows of an activation that still has a newly found gap, plus manual
+     * rows in that same ineligible span. A date covered by the grant that is active now
+     * is left alone, including a manual workout or a moved occurrence planned after Pro returned.
+     */
+    private fun suspendForVerifiedGaps(
+        now: Instant,
+        zone: ZoneId,
+        coverage: SchedulingCoverage,
         workouts: List<ScheduledWorkoutEntitlementState>,
-        firstIneligible: LocalDate
+        gapFindings: List<Pair<ActivationPeriodState, ContinuityFinding>>
     ): List<WorkoutEntitlementSuspension> {
+        val gapDateByActivation = gapFindings.mapNotNull { (activation, finding) ->
+            val gapStart = finding.gapStart ?: return@mapNotNull null
+            activation.id to firstIneligibleDate(SchedulingBoundary.ExclusiveInstant(gapStart), zone)
+        }.toMap()
+        if (gapDateByActivation.isEmpty()) {
+            return emptyList()
+        }
+        val earliest = gapDateByActivation.values.minOrNull() ?: return emptyList()
         return workouts.mapNotNull { workout ->
             if (workout.cancelledAt != null || workout.entitlementSuspendedOn != null) {
                 return@mapNotNull null
@@ -303,11 +344,86 @@ object SchedulingEntitlementReconciliation {
             ) {
                 return@mapNotNull null
             }
-            if (workout.scheduledDate.isBefore(firstIneligible)) {
+            val owner = workout.activationId
+            val suspendedOn = if (owner == null) {
+                earliest
+            } else {
+                gapDateByActivation[owner] ?: return@mapNotNull null
+            }
+            if (workout.scheduledDate.isBefore(suspendedOn)) {
                 return@mapNotNull null
             }
-            WorkoutEntitlementSuspension(workout.id, firstIneligible)
+            if (coveredByCurrentGrant(workout.scheduledDate, coverage, now, zone)) {
+                return@mapNotNull null
+            }
+            WorkoutEntitlementSuspension(workout.id, suspendedOn)
         }
+    }
+
+    /** True when [date] is today or later and the grant active at [now] still covers that day. */
+    private fun coveredByCurrentGrant(
+        date: LocalDate,
+        coverage: SchedulingCoverage,
+        now: Instant,
+        zone: ZoneId
+    ): Boolean {
+        if (!coverage.grantsPro) {
+            return false
+        }
+        val today = LocalDateTime.ofInstant(now, zone).toLocalDate()
+        if (date.isBefore(today)) {
+            return false
+        }
+        val end = coverage.exclusiveEnd
+        if (coverage.openEnded || end == null) {
+            return true
+        }
+        val firstUncovered = firstIneligibleDate(SchedulingBoundary.ExclusiveInstant(end), zone)
+        return date.isBefore(firstUncovered)
+    }
+
+    /**
+     * [startsOn] is a calendar date and does not order an intraday gap.
+     * When [ActivationPeriodState.createdAt] is later that same local day and history
+     * shows it was already covered, the activation did not exist during an earlier gap.
+     * A creation instant on another day, or one sitting in a hole, keeps the calendar start.
+     */
+    private fun judgmentStart(
+        activation: ActivationPeriodState,
+        zone: ZoneId,
+        history: ProContinuityHistory
+    ): Instant {
+        val dayStart = activation.startsOn.atStartOfDay(zone).toInstant()
+        val created = activation.createdAt ?: return dayStart
+        val createdDay = LocalDateTime.ofInstant(created, zone).toLocalDate()
+        if (createdDay != activation.startsOn || !created.isAfter(dayStart)) {
+            return dayStart
+        }
+        if (!coveredAt(history, created)) {
+            return dayStart
+        }
+        return created
+    }
+
+    private fun coveredAt(history: ProContinuityHistory, instant: Instant): Boolean {
+        if (history.openEnded.any { !it.startInclusive.isAfter(instant) }) {
+            return true
+        }
+        return (history.otherIntervals + history.subscriptionIntervals).any { interval ->
+            !interval.startInclusive.isAfter(instant) && instant.isBefore(interval.endExclusive)
+        }
+    }
+
+    /** An entitlement stop already recorded is not judged again through [now]. */
+    private fun judgmentEnd(activation: ActivationPeriodState, now: Instant, zone: ZoneId): Instant {
+        val stoppedOn = activation.stoppedOn
+        if (activation.stopReason == ScheduleStopReason.ENTITLEMENT && stoppedOn != null) {
+            val boundary = stoppedOn.atStartOfDay(zone).toInstant()
+            if (boundary.isBefore(now)) {
+                return boundary
+            }
+        }
+        return now
     }
 
     private fun covered(

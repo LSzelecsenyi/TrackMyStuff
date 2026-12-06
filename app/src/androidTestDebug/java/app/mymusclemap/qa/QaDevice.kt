@@ -89,7 +89,7 @@ internal class QaDevice(
         waitText(title)
         val template = device.wait(
             Until.findObject(By.clazz("android.widget.Button").text(templateName)),
-            TIMEOUT
+            2_000
         ) ?: device.findObject(By.text(templateName))
         check(template != null) { "Missing $templateName\n${hierarchy()}" }
         template.click()
@@ -184,6 +184,18 @@ internal class QaDevice(
         val bounds = node.visibleBounds
         device.click(bounds.centerX(), bounds.centerY())
         device.waitForIdle()
+    }
+
+    fun clickDesc(value: String) {
+        val node = device.wait(Until.findObject(By.desc(value)), TIMEOUT)
+        check(node != null) { "$value\n${hierarchy()}" }
+        val bounds = node.visibleBounds
+        device.click(bounds.centerX(), bounds.centerY())
+        device.waitForIdle()
+    }
+
+    fun format(id: Int, vararg args: Any): String {
+        return InstrumentationRegistry.getInstrumentation().targetContext.getString(id, *args)
     }
 
     fun click(tag: String) {

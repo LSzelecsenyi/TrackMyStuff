@@ -34,7 +34,8 @@ class SchedulingEntitlementReconciler(
     private val clock: Clock,
     private val sources: () -> EntitlementSources,
     private val subscriptionEvidence: () -> SubscriptionReconciliationEvidence,
-    private val continuity: () -> ProContinuityHistory = { ProContinuityHistory.Unknown }
+    private val continuity: () -> ProContinuityHistory = { ProContinuityHistory.Unknown },
+    private val founderAuthorityPending: () -> Boolean = { false }
 ) {
     @Volatile
     private var trustedSubscriptionExpiry: Instant? = null
@@ -46,7 +47,12 @@ class SchedulingEntitlementReconciler(
         val now = clock.instant().truncatedTo(ChronoUnit.MILLIS)
         val evidence = subscriptionEvidence()
         val currentSources = sources()
-        val coverage = SchedulingEntitlementReconciliation.coverage(currentSources, now)
+        val rawCoverage = SchedulingEntitlementReconciliation.coverage(currentSources, now)
+        val coverage = if (founderAuthorityPending()) {
+            rawCoverage.copy(founderAuthorityUnknown = true)
+        } else {
+            rawCoverage
+        }
         val observed = trustedSubscriptionExpiry != null &&
             evidence.hasSnapshot &&
             evidence.entitled &&
@@ -120,7 +126,8 @@ private fun WorkoutScheduleActivationEntity.toState(): ActivationPeriodState? {
         startsOn = starts,
         plannedEndsOn = plannedEndsOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
         stoppedOn = stoppedOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
-        stopReason = stopReason?.let { runCatching { ScheduleStopReason.valueOf(it) }.getOrNull() }
+        stopReason = stopReason?.let { runCatching { ScheduleStopReason.valueOf(it) }.getOrNull() },
+        createdAt = Instant.ofEpochMilli(createdAt)
     )
 }
 
@@ -131,6 +138,7 @@ private fun EntitlementWorkoutRow.toState(): ScheduledWorkoutEntitlementState? {
         scheduledDate = date,
         cancelledAt = cancelledAt,
         entitlementSuspendedOn = entitlementSuspendedOn?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
-        sessionStatus = sessionStatus?.let { runCatching { SessionStatus.valueOf(it) }.getOrNull() }
+        sessionStatus = sessionStatus?.let { runCatching { SessionStatus.valueOf(it) }.getOrNull() },
+        activationId = activationId
     )
 }

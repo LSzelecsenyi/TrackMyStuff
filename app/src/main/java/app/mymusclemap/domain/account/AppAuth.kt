@@ -43,6 +43,13 @@ fun resolveAppAuth(
     return AppAuthDecision(AppAuthState.AUTHENTICATION_REQUIRED, offline = !online)
 }
 
+/**
+ * The account database opens only for a verified session.
+ * HTTP 401 clears the session and leaves the active-account pointer, which is
+ * [AppAuthState.AUTHENTICATION_REQUIRED]. That account is not reconciled until a new session exists.
+ */
+fun AppAuthDecision.opensSignedInDatabase(): Boolean = state == AppAuthState.AUTHENTICATED
+
 enum class LegacyClaim {
     MOVE,
     ALREADY_MINE,

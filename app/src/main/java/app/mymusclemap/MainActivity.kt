@@ -381,6 +381,7 @@ class MainActivity : AppCompatActivity() {
         container.activeWorkoutNotifications.refresh()
         lifecycleScope.launch {
             container.refreshFounderProgramFromStore()
+            // Authority before billing so the billing reconcile sees the refreshed Founder cache.
             container.refreshAccountAuthorityFromBackend()
             container.refreshPromotionAvailability()
             container.refreshBilling()

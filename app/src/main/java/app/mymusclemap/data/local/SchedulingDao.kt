@@ -252,7 +252,8 @@ interface SchedulingDao {
             sw.scheduledDate AS scheduledDate,
             sw.cancelledAt AS cancelledAt,
             sw.entitlementSuspendedOn AS entitlementSuspendedOn,
-            sess.status AS sessionStatus
+            sess.status AS sessionStatus,
+            sw.activationId AS activationId
         FROM scheduled_workouts sw
         LEFT JOIN workout_sessions sess ON sess.id = (
             SELECT id FROM workout_sessions
@@ -270,5 +271,6 @@ data class EntitlementWorkoutRow(
     val scheduledDate: String,
     val cancelledAt: Long?,
     val entitlementSuspendedOn: String?,
-    val sessionStatus: String?
+    val sessionStatus: String?,
+    val activationId: Long?
 )

@@ -212,6 +212,60 @@ class AccountAuthorityRefreshTest {
     }
 
     @Test
+    fun serverErrorLeavesTheCacheAndIsNotAVerifiedEntitlementRead() = runBlocking {
+        withRefresh(founderOwned = false, workoutsPending = false) { server, sessions, cache, refresh, _, _ ->
+            sessions.write(session())
+            cache.save(
+                temporaryFounderPro = false,
+                founderLifetime = true,
+                validUntil = now.plus(FounderEntitlementCache.TRUST),
+                userId = userId,
+                founderGrantedAt = early
+            )
+            server.enqueue(MockResponse().setResponseCode(503))
+            val result = refresh.refresh()
+
+            assertEquals(FounderEntitlementCall.Unavailable, result)
+            assertEquals("bearer-token", sessions.read()?.accessToken?.value)
+            assertTrue(cache.current().founderLifetime)
+            assertTrue(
+                EntitlementResolver.resolve(
+                    EntitlementSources.of(backendFounder = cache.current()),
+                    now
+                ).grantsPro
+            )
+        }
+    }
+
+    @Test
+    fun founderUnauthorizedIsAnAuthenticationFailureNotANegativeEntitlement() = runBlocking {
+        withRefresh(founderOwned = true, workoutsPending = false) { server, sessions, cache, refresh, _, _ ->
+            sessions.write(session())
+            cache.save(
+                temporaryFounderPro = false,
+                founderLifetime = true,
+                validUntil = now.plus(FounderEntitlementCache.TRUST),
+                userId = userId,
+                founderGrantedAt = early
+            )
+            server.enqueue(MockResponse().setResponseCode(401))
+            val result = refresh.refresh()
+
+            assertEquals(FounderEntitlementCall.Unauthenticated, result)
+            assertEquals(1, server.requestCount)
+            assertNull(sessions.read())
+            sessions.write(session())
+            assertFalse(cache.current().founderLifetime)
+            assertFalse(
+                EntitlementResolver.resolve(
+                    EntitlementSources.of(backendFounder = cache.current()),
+                    now
+                ).grantsPro
+            )
+        }
+    }
+
+    @Test
     fun unauthorizedEntitlementResponseClearsTheSessionAndDropsTheCache() = runBlocking {
         withRefresh(founderOwned = false, workoutsPending = false) { server, sessions, cache, refresh, _, _ ->
             sessions.write(session())

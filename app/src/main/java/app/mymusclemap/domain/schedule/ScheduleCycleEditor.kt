@@ -18,6 +18,15 @@ data class CycleSlot(
     val templateMissing: Boolean = false
 )
 
+data class CycleMoveChoices(
+    val up: Boolean,
+    val down: Boolean,
+    val previousDay: Boolean,
+    val nextDay: Boolean
+) {
+    val any: Boolean get() = up || down || previousDay || nextDay
+}
+
 data class CycleDraft(
     val mode: ScheduleCycleMode,
     val lengthDays: Int,
@@ -151,6 +160,19 @@ object CycleDrafts {
         )
     }
 
+    fun moveChoices(draft: CycleDraft, key: Long): CycleMoveChoices {
+        val slot = draft.slots.firstOrNull { it.key == key }
+            ?: return CycleMoveChoices(up = false, down = false, previousDay = false, nextDay = false)
+        val day = draft.onDay(slot.dayIndex)
+        val index = day.indexOfFirst { it.key == key }
+        return CycleMoveChoices(
+            up = index > 0,
+            down = index >= 0 && index < day.lastIndex,
+            previousDay = slot.dayIndex > 0,
+            nextDay = slot.dayIndex < draft.lengthDays - 1
+        )
+    }
+
     fun moveInDay(draft: CycleDraft, key: Long, direction: Int, nextKey: Long): CycleEdit {
         val slot = draft.slots.firstOrNull { it.key == key } ?: return CycleEdit.Unchanged
         val day = draft.onDay(slot.dayIndex).toMutableList()
@@ -162,8 +184,9 @@ object CycleDrafts {
         val moved = day.removeAt(index)
         day.add(target, moved)
         val rest = draft.slots.filter { it.dayIndex != slot.dayIndex }
+        val reordered = day.mapIndexed { position, item -> item.copy(position = position) }
         return CycleEdit.Updated(
-            normalize(draft.copy(slots = rest + day)),
+            normalize(draft.copy(slots = rest + reordered)),
             nextKey
         )
     }

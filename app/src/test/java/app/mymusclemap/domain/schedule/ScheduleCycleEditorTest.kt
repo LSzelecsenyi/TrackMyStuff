@@ -2,6 +2,7 @@ package app.mymusclemap.domain.schedule
 
 import app.mymusclemap.domain.workout.ScheduleCycleMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -76,8 +77,9 @@ class ScheduleCycleEditorTest {
         val added = draft.onDay(2).last()
         assertNull(added.slotId)
         draft = updated(CycleDrafts.moveInDay(draft, added.key, -1, -2))
-        assertEquals(listOf(11L, added.key), draft.onDay(2).map { it.key })
-        assertEquals(11L, draft.onDay(2).first().slotId)
+        assertEquals(listOf(added.key, 11L), draft.onDay(2).map { it.key })
+        assertEquals(listOf(0, 1), draft.onDay(2).map { it.position })
+        assertEquals(11L, draft.onDay(2).single { it.key == 11L }.slotId)
         draft = updated(CycleDrafts.moveToDay(draft, 11, 4, -2))
         assertEquals(4, draft.slots.first { it.slotId == 11L }.dayIndex)
         assertEquals(11L, draft.slots.first { it.key == 11L }.slotId)
@@ -196,6 +198,108 @@ class ScheduleCycleEditorTest {
         )
         assertEquals(occurrences.map { it.nominalDate }, projected.map { it.nominalDate })
         assertEquals(listOf(11L, 11L), projected.map { it.slotId })
+    }
+
+    @Test
+    fun moveChoicesFollowOrderAndCycleBounds() {
+        val push = placed(1, day = 0, position = 0, name = "Push")
+        val pull = placed(2, day = 0, position = 1, name = "Pull")
+        val legs = placed(3, day = 0, position = 2, name = "Legs")
+        val weekly = CycleDraft(ScheduleCycleMode.WEEKLY, 7, listOf(push, pull, legs))
+        assertEquals(CycleMoveChoices(up = false, down = false, previousDay = false, nextDay = true), choicesOf(push, weekly.copy(slots = listOf(push))))
+        assertFalse(CycleDrafts.moveChoices(weekly, push.key).up)
+        assertTrue(CycleDrafts.moveChoices(weekly, push.key).down)
+        assertFalse(CycleDrafts.moveChoices(weekly, push.key).previousDay)
+        assertTrue(CycleDrafts.moveChoices(weekly, pull.key).up)
+        assertTrue(CycleDrafts.moveChoices(weekly, pull.key).down)
+        assertTrue(CycleDrafts.moveChoices(weekly, legs.key).up)
+        assertFalse(CycleDrafts.moveChoices(weekly, legs.key).down)
+        assertFalse(CycleDrafts.moveChoices(weekly, 99).any)
+        val sunday = weekly.copy(slots = listOf(placed(4, day = 6, position = 0, name = "Rest")))
+        assertFalse(CycleDrafts.moveChoices(sunday, 4).nextDay)
+        assertTrue(CycleDrafts.moveChoices(sunday, 4).previousDay)
+    }
+
+    @Test
+    fun sameDayReorderAndDayMovesKeepDistinctSlots() {
+        val first = placed(10, day = 0, position = 0, name = "Push", templateId = 5)
+        val second = placed(11, day = 0, position = 1, name = "Push", templateId = 5)
+        var draft = CycleDraft(ScheduleCycleMode.WEEKLY, 7, listOf(first, second))
+        draft = updated(CycleDrafts.moveInDay(draft, 10, 1, -1))
+        assertEquals(listOf(11L, 10L), draft.onDay(0).map { it.slotId })
+        assertEquals(listOf(5L, 5L), draft.onDay(0).map { it.templateId })
+        draft = updated(CycleDrafts.moveToDay(draft, 10, 1, -1))
+        assertEquals(listOf(11L), draft.onDay(0).map { it.slotId })
+        assertEquals(listOf(10L), draft.onDay(1).map { it.slotId })
+        assertTrue(CycleDrafts.moveToDay(draft, 10, 1, -1) is CycleEdit.Unchanged)
+        assertTrue(CycleDrafts.moveToDay(draft, 10, -1, -1) is CycleEdit.Unchanged)
+        assertTrue(CycleDrafts.moveToDay(draft, 10, 7, -1) is CycleEdit.Unchanged)
+        assertTrue(CycleDrafts.moveInDay(draft, 11, -1, -1) is CycleEdit.Unchanged)
+        draft = updated(CycleDrafts.replaceTemplate(draft, 11, 9, "Legs", -1))
+        assertEquals("Push", draft.onDay(1).single().templateName)
+        assertEquals(10L, draft.onDay(1).single().slotId)
+        assertEquals("Legs", draft.onDay(0).single().templateName)
+        draft = updated(CycleDrafts.remove(draft, 11, -1))
+        assertEquals(listOf(10L), draft.slots.map { it.slotId })
+        val open = OpenCycleGeometry(ScheduleCycleMode.WEEKLY, 7)
+        val stored = StoredCycleRevision(3, monday, ScheduleCycleMode.WEEKLY, 7)
+        val plan = CycleDrafts.planSave(thursday, open, 1, listOf(stored), draft) as CycleSavePlan.Write
+        assertNull(plan.revisionId)
+        assertEquals(thursday.plusDays(1), plan.effectiveFrom)
+        assertEquals(listOf(10L), plan.slots.map { it.slotId })
+        assertEquals(1, plan.slots.single().dayIndex)
+    }
+
+    @Test
+    fun customAndAbMovementStayInsideTheCycle() {
+        val custom = CycleDraft(
+            ScheduleCycleMode.CUSTOM,
+            3,
+            listOf(placed(1, day = 2, position = 0, name = "Push"))
+        )
+        assertFalse(CycleDrafts.moveChoices(custom, 1).nextDay)
+        assertTrue(CycleDrafts.moveChoices(custom, 1).previousDay)
+        val moved = updated(CycleDrafts.moveToDay(custom, 1, 1, -1))
+        assertEquals(1, moved.slots.single().dayIndex)
+        assertTrue(CycleDrafts.moveToDay(moved, 1, 3, -1) is CycleEdit.Unchanged)
+        val singleDay = CycleDraft(ScheduleCycleMode.CUSTOM, 1, listOf(placed(1, day = 0, position = 0, name = "Push")))
+        assertFalse(CycleDrafts.moveChoices(singleDay, 1).any)
+
+        val weekA = placed(6, day = 6, position = 0, name = "Push")
+        val weekB = placed(7, day = 7, position = 0, name = "Pull")
+        val ending = placed(13, day = 13, position = 0, name = "Legs")
+        val ab = CycleDraft(ScheduleCycleMode.AB, 14, listOf(weekA, weekB, ending))
+        assertTrue(CycleDrafts.moveChoices(ab, 6).nextDay)
+        assertTrue(CycleDrafts.moveChoices(ab, 6).previousDay)
+        assertTrue(CycleDrafts.moveChoices(ab, 7).previousDay)
+        assertFalse(CycleDrafts.moveChoices(ab, 13).nextDay)
+        assertFalse(CycleDrafts.moveChoices(CycleDraft(ScheduleCycleMode.AB, 14, listOf(placed(1, day = 0, position = 0, name = "A"))), 1).previousDay)
+        val crossed = updated(CycleDrafts.moveToDay(ab, 6, 7, -1))
+        assertEquals(listOf(7L, 6L), crossed.onDay(7).map { it.slotId })
+        assertTrue(crossed.onDay(6).isEmpty())
+        assertEquals(13, crossed.slots.single { it.slotId == 13L }.dayIndex)
+        assertTrue(CycleDrafts.moveToDay(crossed, 13, 14, -1) is CycleEdit.Unchanged)
+    }
+
+    private fun choicesOf(slot: CycleSlot, draft: CycleDraft): CycleMoveChoices {
+        return CycleDrafts.moveChoices(draft, slot.key)
+    }
+
+    private fun placed(
+        id: Long,
+        day: Int,
+        position: Int,
+        name: String,
+        templateId: Long = id
+    ): CycleSlot {
+        return CycleSlot(
+            slotId = id,
+            key = id,
+            dayIndex = day,
+            position = position,
+            templateId = templateId,
+            templateName = name
+        )
     }
 
     private fun updated(edit: CycleEdit): CycleDraft = (edit as CycleEdit.Updated).draft

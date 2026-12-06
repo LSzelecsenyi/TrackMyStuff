@@ -44,6 +44,34 @@ class AppAuthTest {
     }
 
     @Test
+    fun aClearedSessionDoesNotOpenThePreviousAccountDatabase() {
+        val decision = resolveAppAuth(user, null, null, now, online = true)
+        assertEquals(AppAuthState.AUTHENTICATION_REQUIRED, decision.state)
+        assertFalse(decision.opensSignedInDatabase())
+    }
+
+    @Test
+    fun explicitLogoutDoesNotOpenAnAccountDatabase() {
+        val decision = resolveAppAuth(null, null, null, now, online = true)
+        assertEquals(AppAuthState.SIGNED_OUT, decision.state)
+        assertFalse(decision.opensSignedInDatabase())
+    }
+
+    @Test
+    fun aMatchingSessionOpensOnlyThatAccountDatabase() {
+        val decision = resolveAppAuth(user, user, now.plusSeconds(60), now, online = true)
+        assertTrue(decision.opensSignedInDatabase())
+        val other = resolveAppAuth(
+            user,
+            "22222222-2222-2222-2222-222222222222",
+            now.plusSeconds(60),
+            now,
+            online = true
+        )
+        assertFalse(other.opensSignedInDatabase())
+    }
+
+    @Test
     fun aDifferentSessionDoesNotOpenThePreviousAccount() {
         val decision = resolveAppAuth(user, "22222222-2222-2222-2222-222222222222", now.plusSeconds(60), now, true)
         assertEquals(AppAuthState.AUTHENTICATION_REQUIRED, decision.state)
