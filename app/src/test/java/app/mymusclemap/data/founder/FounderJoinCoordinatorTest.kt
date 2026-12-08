@@ -24,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
@@ -234,6 +235,7 @@ class FounderJoinCoordinatorTest {
             assertEquals(FounderProgramStatus.PendingApproval, applied[0].status)
             assertEquals(LocalDate.of(2026, 5, 1), applied[0].enrolledOn)
             assertEquals(LocalDate.of(2026, 6, 15), applied[0].deadline)
+            assertEquals(Instant.parse("2026-06-15T00:00:00Z"), applied[0].deadlineAt)
             repeat(4) {
                 val path = server.takeRequest().path
                 assertFalse(path!!.contains("workout"))

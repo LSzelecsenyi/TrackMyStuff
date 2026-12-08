@@ -66,7 +66,8 @@ import app.mymusclemap.R
 import app.mymusclemap.ui.founder.FounderChecklistRow
 import app.mymusclemap.ui.founder.FounderProUnlockedDialog
 import app.mymusclemap.ui.membership.MembershipBadge
-import app.mymusclemap.ui.membership.MembershipDetail
+import app.mymusclemap.ui.membership.MembershipProgramLabel
+import app.mymusclemap.ui.membership.MembershipTone
 import app.mymusclemap.ui.membership.MembershipPresentation
 import app.mymusclemap.ui.pro.ProInfoSheet
 import app.mymusclemap.domain.DashboardSnapshot
@@ -168,6 +169,7 @@ fun DashboardScreen(
     onSetWeeklyGoal: (Int) -> Unit = {},
     onDisableWeeklyGoal: () -> Unit = {},
     membership: MembershipPresentation = MembershipPresentation.None,
+    onOpenFounderProgram: () -> Unit = {},
     showTemporaryProMilestone: Boolean = false,
     temporaryProChecklist: List<FounderChecklistRow> = emptyList(),
     onAcknowledgeTemporaryPro: () -> Unit = {},
@@ -250,7 +252,13 @@ fun DashboardScreen(
                 overview = state.weeklyOverview,
                 today = state.today,
                 membership = membership,
-                onMembershipClick = { membershipInfoOpen = true },
+                onMembershipClick = {
+                    if (membership.opensProgram) {
+                        onOpenFounderProgram()
+                    } else if (membership.explainsPro) {
+                        membershipInfoOpen = true
+                    }
+                },
                 onOpenSettings = onOpenSettings
             )
             if (state.onboarding.reminderVisible) {
@@ -416,10 +424,8 @@ fun DashboardScreen(
             onAcknowledge = onAcknowledgeTrainingComplete
         )
     }
-    val membershipDetail = membership.detail
-    if (membershipInfoOpen && membershipDetail != null) {
+    if (membershipInfoOpen && membership.explainsPro) {
         MembershipInfoDialog(
-            detail = membershipDetail,
             onDismiss = { membershipInfoOpen = false }
         )
     }
@@ -658,34 +664,37 @@ private fun OverviewHeader(
 /**
  * Compact membership mark in the Overview header.
  *
- * TODO: Replace the Founder label with the final Strict Founder artwork during the planned branding pass.
- * This chip is not a final logo and does not grant Pro.
+ * A Founder Program chip opens the program screen. Unrelated Pro keeps the short
+ * explanation. The chip does not grant Pro.
  */
 @Composable
 private fun MembershipBadgeChip(
     presentation: MembershipPresentation,
     onClick: () -> Unit
 ) {
-    val badge = presentation.badge
-    if (badge == MembershipBadge.None || presentation.detail == null) return
-    val label = when (badge) {
-        MembershipBadge.Pro -> stringResource(R.string.membership_badge_pro)
-        MembershipBadge.Founder -> stringResource(R.string.membership_badge_founder)
-        MembershipBadge.None -> return
+    if (presentation.badge == MembershipBadge.None) return
+    val label = membershipLabel(presentation)
+    val description = membershipDescription(presentation)
+    val container = when (presentation.tone) {
+        MembershipTone.Active -> StrictBrand.lime
+        MembershipTone.Terminal -> MaterialTheme.colorScheme.surfaceVariant
+        MembershipTone.Pro -> MaterialTheme.colorScheme.secondaryContainer
     }
-    val description = when (badge) {
-        MembershipBadge.Pro -> stringResource(R.string.membership_badge_pro_description)
-        MembershipBadge.Founder -> stringResource(R.string.founder_badge)
-        MembershipBadge.None -> label
+    val content = when (presentation.tone) {
+        MembershipTone.Active -> StrictBrand.dark
+        MembershipTone.Terminal -> MaterialTheme.colorScheme.onSurfaceVariant
+        MembershipTone.Pro -> MaterialTheme.colorScheme.onSecondaryContainer
     }
     Text(
         text = label,
         style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        color = content,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .padding(end = 2.dp)
             .clip(RoundedCornerShape(50))
-            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .background(container)
             .clickable(role = Role.Button, onClick = onClick)
             .testTag(OVERVIEW_MEMBERSHIP_BADGE)
             .semantics { contentDescription = description }
@@ -694,28 +703,41 @@ private fun MembershipBadgeChip(
 }
 
 @Composable
+private fun membershipLabel(presentation: MembershipPresentation): String {
+    return when (presentation.label) {
+        MembershipProgramLabel.JoinFounder -> stringResource(R.string.membership_join_founder)
+        MembershipProgramLabel.Tester -> stringResource(R.string.membership_tester)
+        MembershipProgramLabel.TesterPro -> stringResource(R.string.membership_tester_pro)
+        MembershipProgramLabel.Pending -> stringResource(R.string.membership_pending)
+        MembershipProgramLabel.Founder -> stringResource(R.string.membership_badge_founder)
+        MembershipProgramLabel.ProgramEnded -> stringResource(R.string.membership_program_ended)
+        null -> stringResource(R.string.membership_badge_pro)
+    }
+}
+
+@Composable
+private fun membershipDescription(presentation: MembershipPresentation): String {
+    return when (presentation.label) {
+        MembershipProgramLabel.JoinFounder -> stringResource(R.string.membership_join_founder_description)
+        MembershipProgramLabel.Tester,
+        MembershipProgramLabel.TesterPro -> stringResource(R.string.membership_tester_description)
+        MembershipProgramLabel.Pending -> stringResource(R.string.membership_pending_description)
+        MembershipProgramLabel.Founder -> stringResource(R.string.founder_badge)
+        MembershipProgramLabel.ProgramEnded -> stringResource(R.string.membership_program_ended_description)
+        null -> stringResource(R.string.membership_badge_pro_description)
+    }
+}
+
+@Composable
 private fun MembershipInfoDialog(
-    detail: MembershipDetail,
     onDismiss: () -> Unit
 ) {
-    val title = when (detail) {
-        MembershipDetail.FoundingMember -> stringResource(R.string.founder_badge)
-        MembershipDetail.TemporaryFounderPro,
-        MembershipDetail.PendingFounderReview,
-        MembershipDetail.Pro -> stringResource(R.string.membership_pro_title)
-    }
-    val body = when (detail) {
-        MembershipDetail.TemporaryFounderPro -> stringResource(R.string.membership_temporary_pro_body)
-        MembershipDetail.PendingFounderReview -> stringResource(R.string.membership_pending_pro_body)
-        MembershipDetail.FoundingMember -> stringResource(R.string.founder_pro_active)
-        MembershipDetail.Pro -> stringResource(R.string.membership_generic_pro_body)
-    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(stringResource(R.string.membership_pro_title)) },
         text = {
             Text(
-                text = body,
+                text = stringResource(R.string.membership_generic_pro_body),
                 modifier = Modifier.testTag(OVERVIEW_MEMBERSHIP_INFO)
             )
         },

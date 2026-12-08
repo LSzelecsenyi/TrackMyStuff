@@ -680,10 +680,13 @@ private fun PurchaseSection(
     val facts = subscription ?: subscriptionFactsFor(plan)
     Column(modifier = Modifier.fillMaxWidth()) {
         if (plan is ProPlanPresentation.Founder) {
-            val text = if (plan.lifetime || plan.expiresAt == null) {
-                stringResource(R.string.pro_plan_founder_open)
-            } else {
-                stringResource(R.string.pro_plan_founder, proDiscoveryDateTime(plan.expiresAt))
+            val text = when {
+                plan.lifetime -> stringResource(R.string.pro_plan_founder_lifetime)
+                plan.expiresAt != null -> stringResource(
+                    R.string.pro_plan_founder,
+                    proDiscoveryDateTime(plan.expiresAt)
+                )
+                else -> stringResource(R.string.pro_plan_founder_open)
             }
             StatusCopy(text)
         }

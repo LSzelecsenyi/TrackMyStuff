@@ -5,6 +5,7 @@ import app.mymusclemap.domain.units.MeasurementText
 import app.mymusclemap.domain.units.UnitSystem
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -48,6 +49,12 @@ object UiFormatters {
     }
 
     fun longDate(date: LocalDate): String = date.format(longDateFormatter())
+
+    fun dateTime(value: ZonedDateTime): String {
+        return value.format(
+            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.LONG, FormatStyle.SHORT).withLocale(locale())
+        )
+    }
 
     fun longDateWithWeekday(date: LocalDate): String = date.format(longDateWithWeekdayFormatter())
 

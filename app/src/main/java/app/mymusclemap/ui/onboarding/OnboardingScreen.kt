@@ -80,6 +80,7 @@ fun OnboardingScreen(
     onDeclineFounder: () -> Unit = {},
     founderJoining: Boolean = false,
     founderJoinNotice: FounderJoinNotice = FounderJoinNotice.None,
+    founderEnrollmentOpen: Boolean = true,
     selectedUnitSystem: UnitSystem = UnitSystem.METRIC,
     onUnitSystemSelected: (UnitSystem) -> Unit = {},
     selectedBodyModel: MuscleMapBodyModel = MuscleMapBodyModel.MALE,
@@ -91,7 +92,8 @@ fun OnboardingScreen(
             onJoin = onJoinFounder,
             onNotNow = onDeclineFounder,
             joining = founderJoining,
-            joinNotice = founderJoinNotice
+            joinNotice = founderJoinNotice,
+            enrollmentOpen = founderEnrollmentOpen
         )
         return
     }

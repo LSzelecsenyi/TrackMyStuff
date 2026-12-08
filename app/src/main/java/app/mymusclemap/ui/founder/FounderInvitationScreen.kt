@@ -30,7 +30,8 @@ fun FounderInvitationScreen(
     onJoin: () -> Unit,
     onNotNow: () -> Unit,
     joining: Boolean = false,
-    joinNotice: FounderJoinNotice = FounderJoinNotice.None
+    joinNotice: FounderJoinNotice = FounderJoinNotice.None,
+    enrollmentOpen: Boolean = true
 ) {
     var declined by remember { mutableStateOf(false) }
     BackHandler(enabled = !declined && !joining) {
@@ -73,7 +74,8 @@ fun FounderInvitationScreen(
                 },
                 actionsEnabled = !declined && !joining,
                 joining = joining,
-                joinNotice = joinNotice
+                joinNotice = joinNotice,
+                enrollmentOpen = enrollmentOpen
             )
             }
         }

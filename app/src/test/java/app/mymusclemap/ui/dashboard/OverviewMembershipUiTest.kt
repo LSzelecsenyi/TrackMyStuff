@@ -16,8 +16,11 @@ import androidx.compose.ui.unit.dp
 import app.mymusclemap.R
 import app.mymusclemap.testString
 import app.mymusclemap.ui.founder.FOUNDER_MILESTONE_CONTINUE
+import app.mymusclemap.ui.membership.MembershipBadge
 import app.mymusclemap.ui.membership.MembershipDetail
 import app.mymusclemap.ui.membership.MembershipPresentation
+import app.mymusclemap.ui.membership.MembershipProgramLabel
+import app.mymusclemap.ui.membership.MembershipTone
 import app.mymusclemap.ui.navigation.BOTTOM_WORKOUT_ACTION
 import app.mymusclemap.domain.theme.ThemeSeeds
 import app.mymusclemap.ui.theme.WeightTrackerThemeForPreview
@@ -44,63 +47,97 @@ class OverviewMembershipUiTest {
     }
 
     @Test
-    fun proBadgeSitsInTheHeaderAndExplainsTemporaryPro() {
+    fun programPillSitsInTheHeaderAndOpensTheProgram() {
+        var opened = 0
         show(
             MembershipPresentation(
-                app.mymusclemap.ui.membership.MembershipBadge.Pro,
-                MembershipDetail.TemporaryFounderPro
+                badge = MembershipBadge.Program,
+                label = MembershipProgramLabel.TesterPro,
+                tone = MembershipTone.Active
             ),
-            darkTheme = true
+            darkTheme = true,
+            onOpenFounderProgram = { opened += 1 }
         )
         val header = composeRule.onNodeWithTag("dashboard_weekly_header").getBoundsInRoot()
         val badge = composeRule.onNodeWithTag(OVERVIEW_MEMBERSHIP_BADGE).getBoundsInRoot()
         val overflow = composeRule.onNodeWithTag(OVERVIEW_SETTINGS).getBoundsInRoot()
         composeRule.onAllNodesWithTag(OVERVIEW_MEMBERSHIP_BADGE).assertCountEquals(1)
-        composeRule.onNodeWithText(testString(R.string.membership_badge_pro)).assertIsDisplayed()
-        composeRule.onAllNodesWithText(testString(R.string.membership_badge_founder)).assertCountEquals(0)
+        composeRule.onNodeWithText(testString(R.string.membership_tester_pro)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(testString(R.string.membership_badge_pro)).assertCountEquals(0)
         composeRule.onNodeWithTag(BOTTOM_WORKOUT_ACTION).assertDoesNotExist()
         assertTrue(badge.top >= header.top - 1.dp)
         assertTrue(badge.bottom <= header.bottom + 1.dp)
         assertTrue(badge.right <= overflow.left + 1.dp)
         composeRule.onNodeWithTag(OVERVIEW_MEMBERSHIP_BADGE).performClick()
-        composeRule.onNodeWithText(testString(R.string.membership_temporary_pro_body)).assertIsDisplayed()
-        composeRule.onNodeWithTag(OVERVIEW_MEMBERSHIP_INFO).assertIsDisplayed()
+        assertEquals(1, opened)
+        composeRule.onNodeWithTag(OVERVIEW_MEMBERSHIP_INFO).assertDoesNotExist()
     }
 
     @Test
-    fun founderBadgeIsTheOnlyMembershipMark() {
-        show(
-            MembershipPresentation(
-                app.mymusclemap.ui.membership.MembershipBadge.Founder,
-                MembershipDetail.FoundingMember
-            )
+    fun everyProgramLabelNavigatesAndDoesNotExplainGenericPro() {
+        val labels = listOf(
+            MembershipProgramLabel.JoinFounder to R.string.membership_join_founder,
+            MembershipProgramLabel.Tester to R.string.membership_tester,
+            MembershipProgramLabel.Pending to R.string.membership_pending,
+            MembershipProgramLabel.Founder to R.string.membership_badge_founder,
+            MembershipProgramLabel.ProgramEnded to R.string.membership_program_ended
         )
-        composeRule.onAllNodesWithTag(OVERVIEW_MEMBERSHIP_BADGE).assertCountEquals(1)
-        composeRule.onNodeWithText(testString(R.string.membership_badge_founder)).assertIsDisplayed()
-        composeRule.onAllNodesWithText(testString(R.string.membership_badge_pro)).assertCountEquals(0)
-        composeRule.onNodeWithTag(BOTTOM_WORKOUT_ACTION).assertDoesNotExist()
-        composeRule.onNodeWithTag(OVERVIEW_MEMBERSHIP_BADGE).performClick()
-        composeRule.onNodeWithText(testString(R.string.founder_pro_active)).assertIsDisplayed()
-    }
-
-    @Test
-    fun pendingAndGenericProExplainTheCurrentAccess() {
-        show(
-            MembershipPresentation(
-                app.mymusclemap.ui.membership.MembershipBadge.Pro,
-                MembershipDetail.PendingFounderReview
-            )
-        )
-        composeRule.onNodeWithTag(OVERVIEW_MEMBERSHIP_BADGE).performClick()
-        composeRule.onNodeWithText(testString(R.string.membership_pending_pro_body)).assertIsDisplayed()
+        var label by mutableStateOf(labels.first().first)
+        var opened = 0
+        composeRule.setContent {
+            WeightTrackerThemeForPreview {
+                DashboardScreen(
+                    state = DashboardUiState(),
+                    onPreviousMonth = {},
+                    onNextMonth = {},
+                    onDaySelected = {},
+                    onDismissDaySheet = {},
+                    onRecordSelectedDay = {},
+                    onRequestDayDelete = {},
+                    onDismissDayDelete = {},
+                    onConfirmDayDelete = {},
+                    onEditorDateChange = {},
+                    onEditorWeightChange = {},
+                    onSave = {},
+                    onDismissEditor = {},
+                    onDeleteRequest = {},
+                    onDeleteDismiss = {},
+                    onDeleteConfirm = {},
+                    onMessageConsumed = {},
+                    onOpenSettings = {},
+                    onOpenWorkout = {},
+                    onOpenWeightDetails = {},
+                    membership = MembershipPresentation(
+                        badge = MembershipBadge.Program,
+                        label = label,
+                        tone = if (label == MembershipProgramLabel.ProgramEnded) {
+                            MembershipTone.Terminal
+                        } else {
+                            MembershipTone.Active
+                        }
+                    ),
+                    onOpenFounderProgram = { opened += 1 }
+                )
+            }
+        }
+        labels.forEach { (next, text) ->
+            label = next
+            opened = 0
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithTag(OVERVIEW_MEMBERSHIP_BADGE).assertCountEquals(1)
+            composeRule.onNodeWithText(testString(text)).performClick()
+            assertEquals(1, opened)
+            composeRule.onNodeWithTag(OVERVIEW_MEMBERSHIP_INFO).assertDoesNotExist()
+        }
     }
 
     @Test
     fun genericProExplainsActiveAccess() {
         show(
             MembershipPresentation(
-                app.mymusclemap.ui.membership.MembershipBadge.Pro,
-                MembershipDetail.Pro
+                badge = MembershipBadge.Pro,
+                tone = MembershipTone.Pro,
+                detail = MembershipDetail.Pro
             )
         )
         composeRule.onNodeWithTag(OVERVIEW_MEMBERSHIP_BADGE).performClick()
@@ -159,7 +196,8 @@ class OverviewMembershipUiTest {
 
     private fun show(
         membership: MembershipPresentation,
-        darkTheme: Boolean = false
+        darkTheme: Boolean = false,
+        onOpenFounderProgram: () -> Unit = {}
     ) {
         composeRule.setContent {
             WeightTrackerThemeForPreview(
@@ -187,7 +225,8 @@ class OverviewMembershipUiTest {
                     onOpenSettings = {},
                     onOpenWorkout = {},
                     onOpenWeightDetails = {},
-                    membership = membership
+                    membership = membership,
+                    onOpenFounderProgram = onOpenFounderProgram
                 )
             }
         }

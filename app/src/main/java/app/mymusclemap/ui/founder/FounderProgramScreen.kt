@@ -1,5 +1,6 @@
 package app.mymusclemap.ui.founder
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -54,11 +56,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.mymusclemap.R
 import app.mymusclemap.domain.entitlement.FounderProgramRules
+import app.mymusclemap.domain.entitlement.FounderProgramStatus
+import app.mymusclemap.domain.entitlement.QualificationCountdown
+import app.mymusclemap.domain.entitlement.qualificationCountdown
+import app.mymusclemap.domain.entitlement.qualificationDeadlineLocal
 import app.mymusclemap.ui.components.CompactEditorSection
+import app.mymusclemap.ui.components.StrictBrandArtwork
+import app.mymusclemap.ui.components.StrictBrandLockup
 import app.mymusclemap.ui.components.UiFormatters
 import app.mymusclemap.ui.theme.AppDimens
 import app.mymusclemap.ui.theme.AppTypeTokens
+import app.mymusclemap.ui.theme.StrictBrand
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
 
 internal const val FOUNDER_ROOT = "founder-program-root"
 internal const val FOUNDER_ENROLL = "founder-program-enroll"
@@ -76,18 +87,36 @@ internal const val FOUNDER_INVITATION_NOT_NOW = "founder-invitation-not-now"
 internal const val FOUNDER_JOIN_NOTICE = "founder-join-notice"
 internal const val FOUNDER_ALREADY_USED = "founder-already-used"
 internal const val FOUNDER_ALREADY_USED_CONTINUE = "founder-already-used-continue"
+internal const val FOUNDER_MEMBER_ART = "founder-member-artwork"
+internal const val FOUNDER_DEADLINE = "founder-deadline"
+internal const val FOUNDER_REMAINING = "founder-remaining"
+internal const val FOUNDER_GET_STARTED = "founder-get-started"
+internal const val FOUNDER_ENROLLMENT_WELCOME = "founder-enrollment-welcome"
 
 @Composable
 fun FounderProgramScreen(
     state: FounderProgramUiState,
     onBack: () -> Unit,
     onEnroll: () -> Unit,
+    onGetStarted: () -> Unit = {},
     onResumeSession: () -> Unit = {},
     onFeedbackChange: (String) -> Unit,
     onSubmitReport: () -> Unit,
     onAcknowledgeMilestone: () -> Unit,
+    now: Instant = Instant.now(),
+    zone: ZoneId = ZoneId.systemDefault(),
     bottomContentInsets: WindowInsets = WindowInsets.ime.union(WindowInsets.navigationBars)
 ) {
+    val displayPhase = if (
+        state.status == FounderProgramStatus.NotEnrolled &&
+        (state.founderRecognized || state.founderLifetime)
+    ) {
+        FounderJourneyPhase.FoundingMember
+    } else {
+        state.journey.phase
+    }
+    val showEnrollmentWelcome = state.enrollmentWelcome &&
+        (displayPhase == FounderJourneyPhase.ActiveFree || displayPhase == FounderJourneyPhase.ActivePro)
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -138,18 +167,25 @@ fun FounderProgramScreen(
                     .weight(1f)
                     .widthIn(max = AppDimens.readableMaxWidth)
                     .fillMaxWidth()
-                    .windowInsetsPadding(bottomContentInsets)
+                    .then(
+                        if (showEnrollmentWelcome) {
+                            Modifier
+                        } else {
+                            Modifier.windowInsetsPadding(bottomContentInsets)
+                        }
+                    )
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = AppDimens.screenPadding)
             ) {
-                if (state.journey.phase == FounderJourneyPhase.Welcome) {
+                if (displayPhase == FounderJourneyPhase.Welcome) {
                     FounderWelcomeContent(
                         rules = state.journey.rules,
                         onEnroll = onEnroll,
                         onAlreadyUsedContinue = onBack,
                         actionsEnabled = !state.joining,
                         joining = state.joining,
-                        joinNotice = state.joinNotice
+                        joinNotice = state.joinNotice,
+                        enrollmentOpen = state.enrollmentOpen
                     )
                 } else {
                     if (state.sessionRequired) {
@@ -172,8 +208,14 @@ fun FounderProgramScreen(
                             )
                         }
                     }
-                    EnrolledSection(state = state)
-                    if (state.journey.showFeedback && !state.journey.reportShared) {
+                    EnrolledSection(
+                        state = state,
+                        phase = displayPhase,
+                        now = now,
+                        zone = zone,
+                        enrollmentWelcome = showEnrollmentWelcome
+                    )
+                    if (!showEnrollmentWelcome && state.journey.showFeedback && !state.journey.reportShared) {
                         TesterReportSection(
                             state = state,
                             onFeedbackChange = onFeedbackChange,
@@ -182,6 +224,17 @@ fun FounderProgramScreen(
                     }
                     Spacer(Modifier.height(AppDimens.sectionGap))
                 }
+            }
+            if (showEnrollmentWelcome) {
+                EnrollmentWelcomeActions(
+                    onGetStarted = onGetStarted,
+                    modifier = Modifier
+                        .widthIn(max = AppDimens.readableMaxWidth)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(bottomContentInsets)
+                        .padding(horizontal = AppDimens.screenPadding)
+                        .padding(bottom = AppDimens.itemGap)
+                )
             }
         }
     }
@@ -207,7 +260,8 @@ internal fun FounderWelcomeContent(
     onAlreadyUsedContinue: () -> Unit = {},
     actionsEnabled: Boolean = true,
     joining: Boolean = false,
-    joinNotice: FounderJoinNotice = FounderJoinNotice.None
+    joinNotice: FounderJoinNotice = FounderJoinNotice.None,
+    enrollmentOpen: Boolean = true
 ) {
     if (joinNotice == FounderJoinNotice.AlreadyUsed) {
         FounderAlreadyUsedContent(onContinue = onAlreadyUsedContinue)
@@ -261,28 +315,41 @@ internal fun FounderWelcomeContent(
         Spacer(Modifier.height(AppDimens.itemGap))
         SecondaryText(stringResource(R.string.founder_welcome_account))
         Spacer(Modifier.height(AppDimens.sectionGap))
-        Button(
-            onClick = onEnroll,
-            enabled = actionsEnabled && !joining,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(FOUNDER_ENROLL)
-        ) {
-            if (joining) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp
+        val knownClosed = !enrollmentOpen || joinNotice == FounderJoinNotice.Closed
+        if (!knownClosed) {
+            Button(
+                onClick = onEnroll,
+                enabled = actionsEnabled && !joining,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(FOUNDER_ENROLL)
+            ) {
+                if (joining) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(Modifier.size(8.dp))
+                }
+                Text(
+                    stringResource(
+                        if (joining) R.string.founder_enroll_working else R.string.founder_enroll
+                    )
                 )
-                Spacer(Modifier.size(8.dp))
             }
+        } else {
             Text(
-                stringResource(
-                    if (joining) R.string.founder_enroll_working else R.string.founder_enroll
-                )
+                text = stringResource(R.string.founder_join_closed),
+                style = AppTypeTokens.statSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(FOUNDER_JOIN_NOTICE)
             )
         }
         val notice = joinNoticeText(joinNotice)
-        if (notice != null) {
+        if (!knownClosed && notice != null) {
             Spacer(Modifier.height(AppDimens.itemGap))
             Text(
                 text = notice,
@@ -356,32 +423,46 @@ private fun FounderAlreadyUsedContent(onContinue: () -> Unit) {
 }
 
 @Composable
-private fun EnrolledSection(state: FounderProgramUiState) {
+private fun EnrolledSection(
+    state: FounderProgramUiState,
+    phase: FounderJourneyPhase,
+    now: Instant,
+    zone: ZoneId,
+    enrollmentWelcome: Boolean = false
+) {
     val journey = state.journey
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(AppDimens.itemGap))
-        FounderProgramMark(prominent = journey.phase == FounderJourneyPhase.FoundingMember)
-        Spacer(Modifier.height(AppDimens.sectionGap))
-        when (journey.phase) {
-            FounderJourneyPhase.ActiveFree -> ActiveFreeCopy(journey)
-            FounderJourneyPhase.ActivePro -> ActiveProCopy(journey)
-            FounderJourneyPhase.PendingReview -> PendingCopy()
-            FounderJourneyPhase.FoundingMember -> MemberCopy()
-            FounderJourneyPhase.Expired -> ExpiredCopy(journey)
-            FounderJourneyPhase.Rejected -> RejectedCopy(state.rejectionReason)
-            FounderJourneyPhase.Welcome -> Unit
+        if (enrollmentWelcome) {
+            EnrollmentWelcomeHeader()
+        } else if (phase == FounderJourneyPhase.FoundingMember) {
+            MemberArtwork()
+        } else {
+            FounderProgramMark(prominent = false)
+        }
+        if (!enrollmentWelcome) {
+            Spacer(Modifier.height(AppDimens.sectionGap))
+            when (phase) {
+                FounderJourneyPhase.ActiveFree -> ActiveFreeCopy(journey)
+                FounderJourneyPhase.ActivePro -> ActiveProCopy(journey)
+                FounderJourneyPhase.PendingReview -> PendingCopy()
+                FounderJourneyPhase.FoundingMember -> MemberCopy(state, zone)
+                FounderJourneyPhase.Expired -> ExpiredCopy()
+                FounderJourneyPhase.Rejected -> RejectedCopy()
+                FounderJourneyPhase.Welcome -> Unit
+            }
         }
     }
     if (journey.phase == FounderJourneyPhase.ActiveFree || journey.phase == FounderJourneyPhase.ActivePro) {
-        if (journey.nextAction == FounderNextAction.Feedback) {
+        if (!enrollmentWelcome && journey.nextAction == FounderNextAction.Feedback) {
             Spacer(Modifier.height(AppDimens.sectionGap))
             Headline(stringResource(R.string.founder_training_complete_title), tag = FOUNDER_STATUS)
             Spacer(Modifier.height(AppDimens.itemGap))
             BodyText(stringResource(R.string.founder_training_complete_body))
-        } else if (journey.nextAction == FounderNextAction.TesterReport) {
+        } else if (!enrollmentWelcome && journey.nextAction == FounderNextAction.TesterReport) {
             Spacer(Modifier.height(AppDimens.sectionGap))
             Headline(stringResource(R.string.founder_feedback_complete_title), tag = FOUNDER_STATUS)
             Spacer(Modifier.height(AppDimens.itemGap))
@@ -398,10 +479,8 @@ private fun EnrolledSection(state: FounderProgramUiState) {
             rows = journey.presentedChecklist()
         )
         if (journey.showDeadline) {
-            state.deadline?.let { deadline ->
-                Spacer(Modifier.height(AppDimens.itemGap))
-                BodyText(stringResource(R.string.founder_deadline, UiFormatters.longDate(deadline)))
-            }
+            Spacer(Modifier.height(AppDimens.itemGap))
+            DeadlineCopy(state = state, now = now, zone = zone, prominent = enrollmentWelcome)
         }
     }
 }
@@ -448,6 +527,13 @@ private fun PendingCopy() {
     Headline(stringResource(R.string.founder_pending_title), tag = FOUNDER_STATUS)
     Spacer(Modifier.height(AppDimens.headerStackGap))
     Text(
+        text = stringResource(R.string.founder_pending_complete),
+        style = MaterialTheme.typography.titleMedium,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(Modifier.height(AppDimens.itemGap))
+    Text(
         text = stringResource(R.string.founder_pending_review),
         style = MaterialTheme.typography.titleMedium,
         textAlign = TextAlign.Center,
@@ -458,37 +544,188 @@ private fun PendingCopy() {
 }
 
 @Composable
-private fun MemberCopy() {
-    FounderBadge()
-    Spacer(Modifier.height(AppDimens.itemGap))
+private fun MemberArtwork() {
+    Image(
+        painter = painterResource(R.drawable.founder_badge),
+        contentDescription = stringResource(R.string.founder_badge),
+        modifier = Modifier
+            .size(120.dp)
+            .testTag(FOUNDER_MEMBER_ART)
+    )
+}
+
+@Composable
+private fun MemberCopy(state: FounderProgramUiState, zone: ZoneId) {
     Headline(stringResource(R.string.founder_member_title), tag = FOUNDER_STATUS)
     Spacer(Modifier.height(AppDimens.itemGap))
     BodyText(stringResource(R.string.founder_member_pro))
+    Spacer(Modifier.height(AppDimens.itemGap))
+    BodyText(memberProCopy(state, zone))
     Spacer(Modifier.height(AppDimens.itemGap))
     BodyText(stringResource(R.string.founder_milestone_member_helped))
 }
 
 @Composable
-private fun ExpiredCopy(journey: FounderJourney) {
-    Headline(stringResource(R.string.founder_expired_title), tag = FOUNDER_STATUS)
-    Spacer(Modifier.height(AppDimens.itemGap))
-    BodyText(stringResource(R.string.founder_expired_body))
-    val open = journey.checklist.filterNot { it.done }
-    if (open.isNotEmpty()) {
-        Spacer(Modifier.height(AppDimens.sectionGap))
-        ChecklistSection(title = stringResource(R.string.founder_expired_open), rows = open)
+private fun memberProCopy(state: FounderProgramUiState, zone: ZoneId): String {
+    val expiresAt = state.founderProExpiresAt
+    return when {
+        state.founderLifetime -> stringResource(R.string.founder_member_lifetime)
+        state.founderProActive && expiresAt != null -> stringResource(
+            R.string.founder_member_pro_until,
+            UiFormatters.dateTime(qualificationDeadlineLocal(expiresAt, zone))
+        )
+        !state.founderProActive && expiresAt != null -> stringResource(
+            R.string.founder_member_pro_ended,
+            UiFormatters.dateTime(qualificationDeadlineLocal(expiresAt, zone))
+        )
+        else -> stringResource(R.string.founder_member_pro_unconfirmed)
     }
 }
 
 @Composable
-private fun RejectedCopy(rejectionReason: String?) {
+private fun ExpiredCopy() {
+    Headline(stringResource(R.string.founder_expired_title), tag = FOUNDER_STATUS)
+    Spacer(Modifier.height(AppDimens.itemGap))
+    BodyText(stringResource(R.string.founder_expired_body))
+}
+
+@Composable
+private fun RejectedCopy() {
     Headline(stringResource(R.string.founder_rejected_title), tag = FOUNDER_STATUS)
     Spacer(Modifier.height(AppDimens.itemGap))
     BodyText(stringResource(R.string.founder_rejected_body))
-    if (!rejectionReason.isNullOrBlank()) {
-        Spacer(Modifier.height(AppDimens.itemGap))
-        BodyText(stringResource(R.string.founder_rejected_reason, rejectionReason))
+}
+
+@Composable
+private fun DeadlineCopy(
+    state: FounderProgramUiState,
+    now: Instant,
+    zone: ZoneId,
+    prominent: Boolean = false
+) {
+    val instant = state.deadlineAt
+    if (instant == null) {
+        val deadline = state.deadline ?: return
+        Text(
+            text = stringResource(R.string.founder_deadline, UiFormatters.longDate(deadline)),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(FOUNDER_DEADLINE)
+        )
+        return
     }
+    Text(
+        text = stringResource(
+            R.string.founder_deadline_at,
+            UiFormatters.dateTime(qualificationDeadlineLocal(instant, zone))
+        ),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(FOUNDER_DEADLINE)
+    )
+    Spacer(Modifier.height(AppDimens.itemGap))
+    Text(
+        text = remainingLabel(qualificationCountdown(instant, now)),
+        style = if (prominent) {
+            MaterialTheme.typography.headlineSmall
+        } else {
+            MaterialTheme.typography.titleMedium
+        },
+        color = if (prominent) StrictBrand.lime else MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(FOUNDER_REMAINING)
+    )
+}
+
+@Composable
+private fun EnrollmentWelcomeHeader() {
+    StrictBrandLockup(
+        artwork = StrictBrandArtwork.Wordmark,
+        centered = true,
+        markWidth = 168.dp,
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(Modifier.height(AppDimens.sectionGap))
+    Text(
+        text = stringResource(R.string.founder_enrolled_welcome_title),
+        style = MaterialTheme.typography.headlineMedium,
+        color = StrictBrand.lime,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(FOUNDER_STATUS)
+    )
+    Spacer(Modifier.height(AppDimens.itemGap))
+    Text(
+        text = stringResource(R.string.founder_enrolled_welcome_message),
+        style = MaterialTheme.typography.bodyLarge,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(FOUNDER_ENROLLMENT_WELCOME)
+    )
+}
+
+@Composable
+private fun EnrollmentWelcomeActions(
+    onGetStarted: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Button(
+            onClick = onGetStarted,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(FOUNDER_GET_STARTED),
+            colors = StrictBrand.actionButtonColors()
+        ) {
+            Text(stringResource(R.string.founder_enrolled_get_started))
+        }
+        Spacer(Modifier.height(AppDimens.itemGap))
+        Text(
+            text = stringResource(R.string.founder_enrolled_progress_hint),
+            style = AppTypeTokens.statSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun remainingLabel(countdown: QualificationCountdown): String {
+    if (countdown.reached) {
+        return stringResource(R.string.founder_deadline_reached)
+    }
+    if (countdown.lessThanMinute) {
+        return stringResource(R.string.founder_deadline_less_than_minute)
+    }
+    val parts = mutableListOf<String>()
+    if (countdown.days > 0) {
+        val count = countdown.days.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        parts += pluralStringResource(R.plurals.founder_remaining_days, count, count)
+    }
+    if (countdown.hours > 0 && parts.size < 2) {
+        val count = countdown.hours.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        parts += pluralStringResource(R.plurals.founder_remaining_hours, count, count)
+    }
+    if (countdown.minutes > 0 && parts.size < 2) {
+        val count = countdown.minutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        parts += pluralStringResource(R.plurals.founder_remaining_minutes, count, count)
+    }
+    if (parts.isEmpty()) {
+        return stringResource(R.string.founder_deadline_less_than_minute)
+    }
+    return stringResource(R.string.founder_remaining_left, parts.joinToString(" "))
 }
 
 @Composable
@@ -904,6 +1141,7 @@ fun FounderProgramRoute(
     state: FounderProgramUiState,
     onBack: () -> Unit,
     onEnroll: () -> Unit,
+    onGetStarted: () -> Unit = {},
     onResumeSession: () -> Unit = {},
     onFeedbackChange: (String) -> Unit,
     onSubmitReport: () -> Unit,
@@ -913,6 +1151,7 @@ fun FounderProgramRoute(
         state = state,
         onBack = onBack,
         onEnroll = onEnroll,
+        onGetStarted = onGetStarted,
         onResumeSession = onResumeSession,
         onFeedbackChange = onFeedbackChange,
         onSubmitReport = onSubmitReport,

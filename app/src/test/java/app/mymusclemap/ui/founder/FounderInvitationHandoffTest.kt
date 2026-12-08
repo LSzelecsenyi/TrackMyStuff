@@ -32,6 +32,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -152,6 +153,7 @@ class FounderInvitationHandoffTest {
         viewModel.onJoinFounder()
         viewModel.onJoinFounder()
         assertEquals(OnboardingStep.WeeklyGoal, viewModel.step.first { it == OnboardingStep.WeeklyGoal })
+        assertNull(viewModel.exit.value)
         val enrolled = founder.currentState()
         assertEquals(FounderProgramStatus.ActiveFree, enrolled.status)
         assertEquals(today, enrolled.enrolledOn)
@@ -161,6 +163,53 @@ class FounderInvitationHandoffTest {
         assertEquals(enrolled, founder.currentState())
         assertTrue(acknowledgements.load().invitationHandled)
         assertEquals(AppLaunchStage.App, appLaunchStage(FirstRunDecision.Ready))
+    }
+
+    @Test
+    fun welcomeFollowsOnlyANewEnrollment() {
+        assertTrue(showEnrollmentWelcome(FounderProgramStatus.NotEnrolled, FounderJoinResult.Enrolled))
+        assertFalse(showEnrollmentWelcome(FounderProgramStatus.NotEnrolled, FounderJoinResult.Cancelled))
+        assertFalse(showEnrollmentWelcome(FounderProgramStatus.NotEnrolled, FounderJoinResult.InProgress))
+        assertFalse(showEnrollmentWelcome(FounderProgramStatus.ActiveFree, FounderJoinResult.Enrolled))
+    }
+
+    @Test
+    fun programEnrollmentWelcomeIsTransientAndDoesNotRepeatAfterRecreation() = runTest {
+        var joins = 0
+        val screen = FounderProgramViewModel(
+            founder,
+            rules,
+            "0.1.0-debug",
+            acknowledgements,
+            joinFounder = {
+                joins += 1
+                applyServerEnrollment()
+            }
+        )
+        screen.enroll()
+        val welcomed = screen.uiState.first { it.enrollmentWelcome }
+        assertEquals(FounderProgramStatus.ActiveFree, welcomed.status)
+        assertEquals(1, joins)
+        screen.enroll()
+        assertEquals(1, joins)
+        screen.dismissEnrollmentWelcome()
+        val hidden = screen.uiState.first { !it.enrollmentWelcome && it.status == FounderProgramStatus.ActiveFree }
+        assertEquals(FounderProgramStatus.ActiveFree, hidden.status)
+        val recreated = FounderProgramViewModel(
+            founder,
+            rules,
+            "0.1.0-debug",
+            acknowledgements,
+            joinFounder = {
+                joins += 1
+                applyServerEnrollment()
+            }
+        )
+        val restored = recreated.uiState.first {
+            it.status == FounderProgramStatus.ActiveFree && !it.loading
+        }
+        assertFalse(restored.enrollmentWelcome)
+        assertEquals(1, joins)
     }
 
     @Test

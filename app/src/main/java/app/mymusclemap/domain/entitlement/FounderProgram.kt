@@ -1,5 +1,6 @@
 package app.mymusclemap.domain.entitlement
 
+import java.time.Instant
 import java.time.LocalDate
 
 enum class FounderProgramStatus {
@@ -31,6 +32,8 @@ data class FounderProgramState(
     val status: FounderProgramStatus = FounderProgramStatus.NotEnrolled,
     val enrolledOn: LocalDate? = null,
     val deadline: LocalDate? = null,
+    /** Server `deadlineAt`. Null on records saved before this instant was stored. */
+    val deadlineAt: Instant? = null,
     val feedbackRecorded: Boolean = false,
     val testerAnalyticsReportSubmitted: Boolean = false,
     val rejectionReason: String? = null,

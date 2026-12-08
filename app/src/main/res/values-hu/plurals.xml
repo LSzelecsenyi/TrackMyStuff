@@ -112,6 +112,18 @@
         <item quantity="one">%1$d / %2$d edzésnap</item>
         <item quantity="other">%1$d / %2$d edzésnap</item>
     </plurals>
+    <plurals name="founder_remaining_days">
+        <item quantity="one">%d nap</item>
+        <item quantity="other">%d nap</item>
+    </plurals>
+    <plurals name="founder_remaining_hours">
+        <item quantity="one">%d óra</item>
+        <item quantity="other">%d óra</item>
+    </plurals>
+    <plurals name="founder_remaining_minutes">
+        <item quantity="one">%d perc</item>
+        <item quantity="other">%d perc</item>
+    </plurals>
     <plurals name="founder_progress_temporary_pro">
         <item quantity="one">%1$d / %2$d edzés az Ideiglenes Pro felé</item>
         <item quantity="other">%1$d / %2$d edzés az Ideiglenes Pro felé</item>

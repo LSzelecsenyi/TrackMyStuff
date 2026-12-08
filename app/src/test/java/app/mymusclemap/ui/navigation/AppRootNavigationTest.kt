@@ -64,6 +64,38 @@ class AppRootNavigationTest {
     }
 
     @Test
+    fun getStartedFromOverviewLeavesASingleOverview() {
+        val nav = host()
+        composeRule.runOnIdle {
+            nav.navigateInternal(AppRoutes.FOUNDER_PROGRAM)
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            nav.navigateRoot(AppRoutes.OVERVIEW)
+        }
+        composeRule.waitForIdle()
+        assertSingleOverview(nav)
+    }
+
+    @Test
+    fun getStartedFromSettingsLeavesASingleOverview() {
+        val nav = host()
+        composeRule.runOnIdle {
+            nav.navigateInternal(AppRoutes.SETTINGS)
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            nav.navigateInternal(AppRoutes.FOUNDER_PROGRAM)
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            nav.navigateRoot(AppRoutes.OVERVIEW)
+        }
+        composeRule.waitForIdle()
+        assertSingleOverview(nav)
+    }
+
+    @Test
     fun givenJournalWhenJournalIsTappedAgainThenTheRouteIsNotDuplicated() {
         val nav = host()
         composeRule.runOnIdle {
@@ -348,6 +380,14 @@ class AppRootNavigationTest {
         assertEquals(AppRoutes.OVERVIEW, nav.currentDestination?.route)
     }
 
+    private fun assertSingleOverview(nav: NavHostController) {
+        assertEquals(AppRoutes.OVERVIEW, nav.currentDestination?.route)
+        assertEquals(1, nav.currentBackStack.value.count { it.destination.route == AppRoutes.OVERVIEW })
+        assertFalse(nav.popBackStack(AppRoutes.FOUNDER_PROGRAM, false))
+        assertFalse(nav.popBackStack(AppRoutes.SETTINGS, false))
+        assertEquals(AppRoutes.OVERVIEW, nav.currentDestination?.route)
+    }
+
     private fun host(): NavHostController {
         lateinit var navController: NavHostController
         composeRule.setContent {
@@ -391,6 +431,7 @@ class AppRootNavigationTest {
                     composable(AppRoutes.TEMPLATES) { Text("templates") }
                     composable(AppRoutes.EXERCISES) { Text("exercises") }
                     composable(AppRoutes.SETTINGS) { Text("settings") }
+                    composable(AppRoutes.FOUNDER_PROGRAM) { Text("founder") }
                     composable(AppRoutes.HELP) { Text("help") }
                     composable(AppRoutes.PRIVACY) { Text("privacy") }
                     composable(AppRoutes.PRO_INFO) { Text("pro-info") }

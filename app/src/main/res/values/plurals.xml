@@ -112,6 +112,18 @@
         <item quantity="one">%1$d of %2$d training day</item>
         <item quantity="other">%1$d of %2$d training days</item>
     </plurals>
+    <plurals name="founder_remaining_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="founder_remaining_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="founder_remaining_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
     <plurals name="founder_progress_temporary_pro">
         <item quantity="one">%1$d of %2$d workout toward Temporary Pro</item>
         <item quantity="other">%1$d of %2$d workouts toward Temporary Pro</item>

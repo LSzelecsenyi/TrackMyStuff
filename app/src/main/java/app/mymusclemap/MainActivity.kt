@@ -46,7 +46,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -202,6 +201,10 @@ class MainActivity : AppCompatActivity() {
                             val founderJoinNotice by viewModel.founderJoinNotice.collectAsStateWithLifecycle()
                             val selectedUnit by viewModel.selectedUnit.collectAsStateWithLifecycle()
                             val selectedBodyModel by viewModel.selectedBodyModel.collectAsStateWithLifecycle()
+                            val enrollmentRevision by container.entitlementRevisions.collectAsStateWithLifecycle()
+                            val founderEnrollmentOpen = remember(enrollmentRevision) {
+                                container.founderEnrollmentOpen()
+                            }
                             LaunchedEffect(exit) {
                                 val chosen = exit ?: return@LaunchedEffect
                                 openNewTemplate = chosen == OnboardingExit.OpenTemplateEditor
@@ -219,6 +222,7 @@ class MainActivity : AppCompatActivity() {
                                 onDeclineFounder = viewModel::onDeclineFounder,
                                 founderJoining = founderJoining,
                                 founderJoinNotice = founderJoinNotice,
+                                founderEnrollmentOpen = founderEnrollmentOpen,
                                 selectedUnitSystem = selectedUnit,
                                 onUnitSystemSelected = viewModel::onUnitSystemSelected,
                                 selectedBodyModel = selectedBodyModel,
@@ -261,6 +265,8 @@ class MainActivity : AppCompatActivity() {
                                 openActiveWorkoutSessionId = openActiveSessionId,
                                 openActiveWorkoutGeneration = openActiveGeneration,
                                 founderAvailability = container.founderProgramAvailability,
+                                founderEnrollmentAvailability = container::founderEnrollmentAvailability,
+                                founderMemberAccess = container::founderMemberAccess,
                                 founderProgram = founderViewModel,
                                 currentEntitlement = container.entitlementComposer::resolve,
                                 entitlementChanges = container.featureEntitlements.changes(),

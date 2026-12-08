@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import app.mymusclemap.domain.entitlement.FounderProgramState
 import app.mymusclemap.domain.entitlement.FounderProgramStatus
 import kotlinx.coroutines.flow.first
+import java.time.Instant
 import java.time.LocalDate
 
 /**
@@ -51,6 +52,7 @@ class FounderProgramStore(context: Context, userId: String? = null) {
             status = status,
             enrolledOn = prefs[KEY_ENROLLED_EPOCH_DAY]?.let(LocalDate::ofEpochDay),
             deadline = prefs[KEY_DEADLINE_EPOCH_DAY]?.let(LocalDate::ofEpochDay),
+            deadlineAt = prefs[KEY_DEADLINE_AT_EPOCH_MILLI]?.let(Instant::ofEpochMilli),
             feedbackRecorded = prefs[KEY_FEEDBACK] == true,
             testerAnalyticsReportSubmitted = prefs[KEY_ANALYTICS_REPORT] == true,
             rejectionReason = prefs[KEY_REJECTION_REASON],
@@ -99,6 +101,8 @@ class FounderProgramStore(context: Context, userId: String? = null) {
                 ?: prefs.remove(KEY_ENROLLED_EPOCH_DAY)
             state.deadline?.let { prefs[KEY_DEADLINE_EPOCH_DAY] = it.toEpochDay() }
                 ?: prefs.remove(KEY_DEADLINE_EPOCH_DAY)
+            state.deadlineAt?.let { prefs[KEY_DEADLINE_AT_EPOCH_MILLI] = it.toEpochMilli() }
+                ?: prefs.remove(KEY_DEADLINE_AT_EPOCH_MILLI)
             prefs[KEY_FEEDBACK] = state.feedbackRecorded
             prefs[KEY_ANALYTICS_REPORT] = state.testerAnalyticsReportSubmitted
             prefs[KEY_BACKEND_OWNED] = state.backendOwned
@@ -118,6 +122,7 @@ class FounderProgramStore(context: Context, userId: String? = null) {
         private val KEY_STATUS = stringPreferencesKey("status")
         private val KEY_ENROLLED_EPOCH_DAY = longPreferencesKey("enrolled_epoch_day")
         private val KEY_DEADLINE_EPOCH_DAY = longPreferencesKey("deadline_epoch_day")
+        private val KEY_DEADLINE_AT_EPOCH_MILLI = longPreferencesKey("deadline_at_epoch_milli")
         private val KEY_FEEDBACK = booleanPreferencesKey("feedback_recorded")
         private val KEY_ANALYTICS_REPORT = booleanPreferencesKey("tester_analytics_report_submitted")
         private val KEY_REJECTION_REASON = stringPreferencesKey("rejection_reason")

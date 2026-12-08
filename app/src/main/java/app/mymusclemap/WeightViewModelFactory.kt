@@ -97,6 +97,9 @@ class WeightViewModelFactory(
     private val founderRules: FounderProgramRules? = null,
     private val founderMilestoneAcknowledgements: FounderMilestoneAcknowledgementStore? = null,
     private val founderAvailability: FounderProgramAvailability = FounderProgramAvailability.Open,
+    private val founderEnrollmentOpen: () -> Boolean = {
+        founderAvailability == FounderProgramAvailability.Open
+    },
     private val lockScreenSetCompletion: LockScreenSetCompletionStore = LockScreenSetCompletionStore.Off,
     private val timerSounds: TimerSoundStore = TimerSoundStore.On,
     private val founderJoin: suspend () -> FounderJoinResult = { FounderJoinResult.Rejected },
@@ -194,6 +197,7 @@ class WeightViewModelFactory(
                     founderMilestoneAcknowledgements,
                     founderProgram,
                     founderAvailability,
+                    founderEnrollmentOpen,
                     founderJoin,
                     initialUnitSystem = initialUnitSystem,
                     persistUnitSystem = persistUnitSystem,
@@ -309,6 +313,8 @@ class WeightViewModelFactory(
                     versionName = BuildConfig.VERSION_NAME,
                     milestoneAcknowledgements = checkNotNull(founderMilestoneAcknowledgements),
                     availability = founderAvailability,
+                    enrollmentOpen = founderEnrollmentOpen,
+                    availabilityTicks = entitlementChanges,
                     joinFounder = founderJoin,
                     sessionRevision = founderSessionRevision,
                     sessionPresent = founderSessionPresent,

@@ -4,50 +4,104 @@ import app.mymusclemap.domain.entitlement.EffectiveEntitlement
 import app.mymusclemap.domain.entitlement.FounderProgramStatus
 
 /**
- * What persistent membership mark Overview should show.
+ * What the Overview header chip should show.
  *
- * This is presentation only. It is derived from an already-resolved [EffectiveEntitlement]
- * and Founder status for the short explanation. It does not grant or revoke access.
- * Founder program availability is not an input: closing enrollment does not hide a badge
- * the tester already earned.
+ * Program labels come from Founder status and, for someone not enrolled, from
+ * whether new enrollment is open. [EffectiveEntitlement.founderRecognized] can
+ * keep the Founder label when the local program record has not been restored.
+ * Generic Pro is a separate chip and is not a Founder status.
+ * This type does not grant or revoke access.
  */
 enum class MembershipBadge {
     None,
     Pro,
-    Founder
+    Program
 }
 
-/** Which short explanation a membership badge opens. */
+enum class MembershipProgramLabel {
+    JoinFounder,
+    Tester,
+    TesterPro,
+    Pending,
+    Founder,
+    ProgramEnded
+}
+
+enum class MembershipTone {
+    Active,
+    Terminal,
+    Pro
+}
+
+/** Short explanation for unrelated Pro. Founder Program states open the program screen. */
 enum class MembershipDetail {
-    TemporaryFounderPro,
-    PendingFounderReview,
-    FoundingMember,
     Pro
 }
 
 data class MembershipPresentation(
     val badge: MembershipBadge,
-    val detail: MembershipDetail?
+    val label: MembershipProgramLabel? = null,
+    val tone: MembershipTone = MembershipTone.Pro,
+    val detail: MembershipDetail? = null
 ) {
+    val opensProgram: Boolean
+        get() = badge == MembershipBadge.Program
+
+    val explainsPro: Boolean
+        get() = badge == MembershipBadge.Pro && detail == MembershipDetail.Pro
+
     companion object {
-        val None = MembershipPresentation(MembershipBadge.None, null)
+        val None = MembershipPresentation(MembershipBadge.None, tone = MembershipTone.Pro, detail = null)
     }
 }
 
 fun membershipPresentation(
     entitlement: EffectiveEntitlement,
-    founderStatus: FounderProgramStatus
+    founderStatus: FounderProgramStatus,
+    enrollmentOpen: Boolean = true
 ): MembershipPresentation {
-    if (entitlement.founderRecognized && entitlement.grantsPro) {
-        return MembershipPresentation(MembershipBadge.Founder, MembershipDetail.FoundingMember)
+    val label = programLabel(
+        status = founderStatus,
+        founderRecognized = entitlement.founderRecognized,
+        enrollmentOpen = enrollmentOpen
+    )
+    if (label != null) {
+        return MembershipPresentation(
+            badge = MembershipBadge.Program,
+            label = label,
+            tone = if (label == MembershipProgramLabel.ProgramEnded) {
+                MembershipTone.Terminal
+            } else {
+                MembershipTone.Active
+            }
+        )
     }
-    if (!entitlement.grantsPro) {
-        return MembershipPresentation.None
+    if (entitlement.grantsPro) {
+        return MembershipPresentation(
+            badge = MembershipBadge.Pro,
+            tone = MembershipTone.Pro,
+            detail = MembershipDetail.Pro
+        )
     }
-    val detail = when (founderStatus) {
-        FounderProgramStatus.PendingApproval -> MembershipDetail.PendingFounderReview
-        FounderProgramStatus.ActivePro -> MembershipDetail.TemporaryFounderPro
-        else -> MembershipDetail.Pro
+    return MembershipPresentation.None
+}
+
+private fun programLabel(
+    status: FounderProgramStatus,
+    founderRecognized: Boolean,
+    enrollmentOpen: Boolean
+): MembershipProgramLabel? {
+    return when (status) {
+        FounderProgramStatus.ActiveFree -> MembershipProgramLabel.Tester
+        FounderProgramStatus.ActivePro -> MembershipProgramLabel.TesterPro
+        FounderProgramStatus.PendingApproval -> MembershipProgramLabel.Pending
+        FounderProgramStatus.Approved -> MembershipProgramLabel.Founder
+        FounderProgramStatus.Expired,
+        FounderProgramStatus.Rejected -> MembershipProgramLabel.ProgramEnded
+        FounderProgramStatus.NotEnrolled -> when {
+            founderRecognized -> MembershipProgramLabel.Founder
+            enrollmentOpen -> MembershipProgramLabel.JoinFounder
+            else -> null
+        }
     }
-    return MembershipPresentation(MembershipBadge.Pro, detail)
 }

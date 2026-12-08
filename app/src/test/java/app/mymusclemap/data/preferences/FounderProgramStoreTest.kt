@@ -7,6 +7,7 @@ import app.mymusclemap.domain.entitlement.FounderProgramState
 import app.mymusclemap.domain.entitlement.FounderProgramStatus
 import app.mymusclemap.ui.founder.founderSettingsOffersJoin
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -15,6 +16,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.time.Instant
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
@@ -39,6 +41,25 @@ class FounderProgramStoreTest {
         val restored = FounderProgramStore(context).load()
         assertEquals(enrolled, restored)
         assertNotEquals("weight_tracker_settings", FounderProgramStore.PREFERENCES_NAME)
+    }
+
+    @Test
+    fun aPreciseDeadlineSurvivesAndADateOnlyRecordDoesNotInventOne() = runTest {
+        val deadlineAt = Instant.parse("2026-07-16T02:00:00Z")
+        val dated = FounderProgramState(
+            status = FounderProgramStatus.ActiveFree,
+            enrolledOn = LocalDate.of(2026, 6, 1),
+            deadline = LocalDate.of(2026, 7, 15),
+            deadlineAt = deadlineAt
+        )
+        FounderProgramStore(context).save(dated)
+        assertEquals(dated, FounderProgramStore(context).load())
+        val legacy = dated.copy(deadlineAt = null)
+        FounderProgramStore(context).save(legacy)
+        val restored = FounderProgramStore(context).load()
+        assertEquals(LocalDate.of(2026, 7, 15), restored.deadline)
+        assertNull(restored.deadlineAt)
+        assertEquals(FounderProgramStatus.ActiveFree, restored.status)
     }
 
     @Test

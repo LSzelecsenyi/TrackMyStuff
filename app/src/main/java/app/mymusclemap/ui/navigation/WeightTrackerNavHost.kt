@@ -418,6 +418,12 @@ fun WeightTrackerNavHost(
     openActiveWorkoutGeneration: Int = 0,
     founderAvailability: app.mymusclemap.domain.entitlement.FounderProgramAvailability =
         app.mymusclemap.domain.entitlement.FounderProgramAvailability.Open,
+    founderEnrollmentAvailability: () -> app.mymusclemap.domain.entitlement.FounderProgramAvailability = {
+        founderAvailability
+    },
+    founderMemberAccess: () -> app.mymusclemap.ui.founder.FounderMemberAccess = {
+        app.mymusclemap.ui.founder.FounderMemberAccess()
+    },
     founderProgram: FounderProgramViewModel? = null,
     currentEntitlement: () -> EffectiveEntitlement = {
         EffectiveEntitlement(
@@ -500,10 +506,23 @@ fun WeightTrackerNavHost(
         mutableLongStateOf(FreeAccessStartupNavigation.NONE)
     }
     val founderViewModel = founderProgram
-    val founder = rememberFounderUiState(founderViewModel)
+    val founderBase = rememberFounderUiState(founderViewModel)
     val entitlementRevision by entitlementChanges.collectAsStateWithLifecycle(initialValue = 0)
-    val membership = remember(entitlementRevision, founder.status) {
-        membershipPresentation(currentEntitlement(), founder.status)
+    val memberAccess = remember(entitlementRevision) { founderMemberAccess() }
+    val enrollmentAvailability = remember(entitlementRevision) { founderEnrollmentAvailability() }
+    val founder = founderBase.copy(
+        founderRecognized = memberAccess.recognized,
+        founderLifetime = memberAccess.lifetime,
+        founderProActive = memberAccess.proActive,
+        founderProExpiresAt = memberAccess.proExpiresAt
+    )
+    val membership = remember(entitlementRevision, founder.status, founder.founderRecognized) {
+        membershipPresentation(
+            entitlement = currentEntitlement(),
+            founderStatus = founder.status,
+            enrollmentOpen = enrollmentAvailability ==
+                app.mymusclemap.domain.entitlement.FounderProgramAvailability.Open
+        )
     }
     val overviewMilestone = overviewFounderMilestone(founder.journey.milestone)
     val deliverTemporaryPro = overviewMilestone == FounderMilestone.TemporaryProUnlocked
@@ -739,6 +758,9 @@ fun WeightTrackerNavHost(
                     },
                     onDashboardTargetRevealed = onboardingGuideViewModel::markDashboardTargetReady,
                     membership = membership,
+                    onOpenFounderProgram = {
+                        navController.navigateInternal(AppRoutes.FOUNDER_PROGRAM)
+                    },
                     showTemporaryProMilestone = deliverTemporaryPro,
                     temporaryProChecklist = founder.journey.presentedChecklist(),
                     onAcknowledgeTemporaryPro = { founderViewModel?.acknowledgeMilestone() },
@@ -854,13 +876,13 @@ fun WeightTrackerNavHost(
                     onSignOut = onSignOut,
                     onOpenDeleteAccount = { navController.navigateInternal(AppRoutes.DELETE_ACCOUNT) },
                     showFounderProgram = app.mymusclemap.ui.founder.founderSettingsEntryVisible(
-                        availability = founderAvailability,
+                        availability = enrollmentAvailability,
                         status = founder.status,
                         programReady = !founder.loading
                     ),
                     showFounderBadge = founder.founderBadge,
                     offerFounderJoin = app.mymusclemap.ui.founder.founderSettingsOffersJoin(
-                        availability = founderAvailability,
+                        availability = enrollmentAvailability,
                         status = founder.status,
                         programReady = !founder.loading
                     ),
@@ -888,15 +910,30 @@ fun WeightTrackerNavHost(
                     accountEmail = accountEmail
                 )
             }
-            composable(AppRoutes.FOUNDER_PROGRAM) {
+            composable(AppRoutes.FOUNDER_PROGRAM) { entry ->
                 val program = founderViewModel
+                DisposableEffect(entry.id) {
+                    onDispose {
+                        val stillPresent = navController.currentBackStack.value.any { it.id == entry.id }
+                        if (!stillPresent) {
+                            program?.dismissEnrollmentWelcome()
+                        }
+                    }
+                }
                 LaunchedEffect(program) {
                     program?.refreshFromBackend()
                 }
                 app.mymusclemap.ui.founder.FounderProgramRoute(
                     state = founder,
-                    onBack = { navController.popBackStack() },
+                    onBack = {
+                        program?.dismissEnrollmentWelcome()
+                        navController.popBackStack()
+                    },
                     onEnroll = { founderViewModel?.enroll() },
+                    onGetStarted = {
+                        program?.dismissEnrollmentWelcome()
+                        navController.navigateRoot(AppRoutes.OVERVIEW)
+                    },
                     onResumeSession = { founderViewModel?.resumeSession() },
                     onFeedbackChange = { founderViewModel?.onFeedbackChange(it) },
                     onSubmitReport = { founderViewModel?.submitTesterReport() },

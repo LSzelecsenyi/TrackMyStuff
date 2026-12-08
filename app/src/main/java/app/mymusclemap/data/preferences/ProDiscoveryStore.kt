@@ -169,8 +169,10 @@ class ProDiscoveryStore(
 }
 
 /**
- * Last successful read of Pro Discovery and Welcome Back.
- * Unknown stays disabled. An older single flag is used for both until a newer read arrives.
+ * Last successful read of Pro Discovery, Welcome Back, and Founder enrollment.
+ * Unknown promotions stay disabled. A missing Founder flag stays unknown and is
+ * not treated as confirmed enrollment closure. A later read that omits the Founder
+ * field leaves the last Founder value in place.
  */
 class PromotionAvailabilityStore(
     context: Context,
@@ -180,6 +182,7 @@ class PromotionAvailabilityStore(
     private val mutex = Mutex()
     private var proDiscovery = false
     private var welcomeBack = false
+    private var founderProgramActive: Boolean? = null
 
     fun proDiscoveryEnabled(): Boolean = proDiscovery
 
@@ -187,26 +190,47 @@ class PromotionAvailabilityStore(
 
     fun promotionsEnabled(): Boolean = proDiscovery && welcomeBack
 
+    /** Null until a successful read includes `founderProgramActive`. */
+    fun founderProgramActive(): Boolean? = founderProgramActive
+
     suspend fun load() {
         val stored = dataStore.data.first()
         val shared = stored[ENABLED] == true
         mutex.withLock {
             proDiscovery = stored[PRO_DISCOVERY] ?: shared
             welcomeBack = stored[WELCOME_BACK] ?: shared
+            founderProgramActive = if (stored[FOUNDER_KNOWN] == true) {
+                stored[FOUNDER_ACTIVE] == true
+            } else {
+                null
+            }
         }
         onChanged()
     }
 
-    suspend fun apply(proDiscoveryEnabled: Boolean, welcomeBackEnabled: Boolean) {
-        if (proDiscovery == proDiscoveryEnabled && welcomeBack == welcomeBackEnabled) {
+    suspend fun apply(
+        proDiscoveryEnabled: Boolean,
+        welcomeBackEnabled: Boolean,
+        founderProgramActive: Boolean? = null
+    ) {
+        val founderUnchanged = founderProgramActive == null ||
+            this.founderProgramActive == founderProgramActive
+        if (proDiscovery == proDiscoveryEnabled && welcomeBack == welcomeBackEnabled && founderUnchanged) {
             return
         }
         mutex.withLock {
             proDiscovery = proDiscoveryEnabled
             welcomeBack = welcomeBackEnabled
+            if (founderProgramActive != null) {
+                this.founderProgramActive = founderProgramActive
+            }
             dataStore.edit { prefs ->
                 prefs[PRO_DISCOVERY] = proDiscoveryEnabled
                 prefs[WELCOME_BACK] = welcomeBackEnabled
+                if (founderProgramActive != null) {
+                    prefs[FOUNDER_KNOWN] = true
+                    prefs[FOUNDER_ACTIVE] = founderProgramActive
+                }
             }
         }
         onChanged()
@@ -220,6 +244,7 @@ class PromotionAvailabilityStore(
         mutex.withLock {
             proDiscovery = false
             welcomeBack = false
+            founderProgramActive = null
             dataStore.edit { prefs -> prefs.clear() }
         }
         onChanged()
@@ -229,5 +254,7 @@ class PromotionAvailabilityStore(
         val ENABLED = booleanPreferencesKey("promotions_enabled")
         val PRO_DISCOVERY = booleanPreferencesKey("pro_discovery_enabled")
         val WELCOME_BACK = booleanPreferencesKey("welcome_back_enabled")
+        val FOUNDER_KNOWN = booleanPreferencesKey("founder_program_known")
+        val FOUNDER_ACTIVE = booleanPreferencesKey("founder_program_active")
     }
 }

@@ -6,6 +6,7 @@ import app.mymusclemap.domain.entitlement.EntitlementResolver
 import app.mymusclemap.domain.entitlement.EntitlementSources
 import app.mymusclemap.domain.entitlement.EntitlementTier
 import app.mymusclemap.domain.entitlement.FounderProgramAvailability
+import app.mymusclemap.domain.entitlement.effectiveFounderEnrollment
 import app.mymusclemap.domain.entitlement.FounderProgramRules
 import app.mymusclemap.domain.entitlement.FounderProgramState
 import app.mymusclemap.domain.entitlement.FounderProgramStatus
@@ -166,6 +167,50 @@ class FounderProgramAvailabilityTest {
                 FounderProgramAvailability.Open,
                 FounderProgramStatus.NotEnrolled,
                 programReady = true
+            )
+        )
+    }
+
+    @Test
+    fun remoteAvailabilityCombinesWithTheClientWithoutTreatingUnknownAsClosed() {
+        assertEquals(
+            FounderProgramAvailability.Open,
+            effectiveFounderEnrollment(FounderProgramAvailability.Open, remoteActive = true)
+        )
+        assertEquals(
+            FounderProgramAvailability.Open,
+            effectiveFounderEnrollment(FounderProgramAvailability.Open, remoteActive = null)
+        )
+        assertEquals(
+            FounderProgramAvailability.Closed,
+            effectiveFounderEnrollment(FounderProgramAvailability.Open, remoteActive = false)
+        )
+        assertEquals(
+            FounderProgramAvailability.Closed,
+            effectiveFounderEnrollment(FounderProgramAvailability.Closed, remoteActive = true)
+        )
+        assertEquals(
+            FounderProgramAvailability.Closed,
+            effectiveFounderEnrollment(FounderProgramAvailability.Closed, remoteActive = null)
+        )
+        val declined = FounderMilestoneAcknowledgements(invitationHandled = true)
+        assertFalse(
+            shouldOfferFounderOnboardingInvitation(
+                effectiveFounderEnrollment(FounderProgramAvailability.Open, null),
+                FounderProgramStatus.NotEnrolled,
+                declined
+            )
+        )
+        assertTrue(
+            founderEnrollmentAllowed(
+                effectiveFounderEnrollment(FounderProgramAvailability.Open, null),
+                FounderProgramStatus.NotEnrolled
+            )
+        )
+        assertFalse(
+            founderEnrollmentAllowed(
+                effectiveFounderEnrollment(FounderProgramAvailability.Open, false),
+                FounderProgramStatus.NotEnrolled
             )
         )
     }

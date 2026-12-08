@@ -91,7 +91,9 @@ import app.mymusclemap.domain.entitlement.EntitlementComposer
 import app.mymusclemap.domain.entitlement.FreeAccessLogic
 import app.mymusclemap.domain.entitlement.FounderApprovalCelebration
 import app.mymusclemap.domain.entitlement.FeatureEntitlements
+import app.mymusclemap.domain.entitlement.FounderProgramAvailability
 import app.mymusclemap.domain.entitlement.FounderProgramRules
+import app.mymusclemap.domain.entitlement.effectiveFounderEnrollment
 import app.mymusclemap.domain.entitlement.InactiveFounderLifetimeProvider
 import app.mymusclemap.data.billing.BillingCoordinator
 import app.mymusclemap.data.billing.BillingVerificationClient
@@ -724,7 +726,43 @@ class AppContainer(
 
     suspend fun refreshPromotionAvailability() {
         val availability = promotionAvailabilityClient.read() ?: return
-        promotionAvailability.apply(availability.proDiscoveryEnabled, availability.welcomeBackEnabled)
+        promotionAvailability.apply(
+            availability.proDiscoveryEnabled,
+            availability.welcomeBackEnabled,
+            availability.founderProgramActive
+        )
+    }
+
+    /**
+     * New enrollment is open only when the client build allows it and the last
+     * successful backend read did not say the program is inactive. An unknown
+     * read is not closure. The enrollment request remains the final authority.
+     */
+    fun founderEnrollmentOpen(): Boolean {
+        return effectiveFounderEnrollment(
+            founderProgramAvailability,
+            promotionAvailability.founderProgramActive()
+        ) == FounderProgramAvailability.Open
+    }
+
+    fun founderEnrollmentAvailability(): FounderProgramAvailability {
+        return if (founderEnrollmentOpen()) {
+            app.mymusclemap.domain.entitlement.FounderProgramAvailability.Open
+        } else {
+            app.mymusclemap.domain.entitlement.FounderProgramAvailability.Closed
+        }
+    }
+
+    /** Trusted Founder recognition facts for program copy. This does not grant Pro. */
+    fun founderMemberAccess(): app.mymusclemap.ui.founder.FounderMemberAccess {
+        val now = clock.instant()
+        val trusted = founderEntitlementCache.current().trusted(now)
+        return app.mymusclemap.ui.founder.FounderMemberAccess(
+            recognized = trusted.founderRecognized || trusted.founderLifetime,
+            lifetime = trusted.founderLifetime,
+            proActive = trusted.founderLifetime || trusted.founderProActive(now),
+            proExpiresAt = if (trusted.founderLifetime) null else trusted.founderProExpiresAt
+        )
     }
 
     /**
@@ -1220,6 +1258,7 @@ class AppContainer(
         founderRules = founderProgramRules,
         founderMilestoneAcknowledgements = founderMilestoneAcknowledgements,
         founderAvailability = founderProgramAvailability,
+        founderEnrollmentOpen = { founderEnrollmentOpen() },
         lockScreenSetCompletion = lockScreenSetCompletion,
         timerSounds = timerSounds,
         founderJoin = { founderJoin.join() },

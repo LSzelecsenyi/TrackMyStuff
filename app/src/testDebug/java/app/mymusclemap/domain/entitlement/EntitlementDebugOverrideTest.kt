@@ -5,8 +5,9 @@ import app.mymusclemap.EntitlementDebugOverride
 import app.mymusclemap.EntitlementOverrideMode
 import app.mymusclemap.EntitlementOverrideSelection
 import app.mymusclemap.ui.membership.MembershipBadge
-import app.mymusclemap.ui.membership.MembershipDetail
 import app.mymusclemap.ui.membership.MembershipPresentation
+import app.mymusclemap.ui.membership.MembershipProgramLabel
+import app.mymusclemap.ui.membership.MembershipTone
 import app.mymusclemap.ui.membership.membershipPresentation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -77,7 +78,11 @@ class EntitlementDebugOverrideTest {
         assertFalse(resolved.temporaryTesterPro)
         assertFalse(resolved.subscriptionValid)
         assertEquals(
-            MembershipPresentation(MembershipBadge.Founder, MembershipDetail.FoundingMember),
+            MembershipPresentation(
+                badge = MembershipBadge.Program,
+                label = MembershipProgramLabel.Founder,
+                tone = MembershipTone.Active
+            ),
             membershipPresentation(resolved, FounderProgramStatus.NotEnrolled)
         )
     }
@@ -133,7 +138,11 @@ class EntitlementDebugOverrideTest {
         assertFalse(resolved.founderLifetime)
         assertFalse(resolved.temporaryTesterPro)
         assertEquals(
-            MembershipPresentation.None,
+            MembershipPresentation(
+                badge = MembershipBadge.Program,
+                label = MembershipProgramLabel.Founder,
+                tone = MembershipTone.Active
+            ),
             membershipPresentation(resolved, FounderProgramStatus.Approved)
         )
     }

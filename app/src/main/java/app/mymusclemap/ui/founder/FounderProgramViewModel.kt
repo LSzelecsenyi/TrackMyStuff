@@ -19,10 +19,19 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicBoolean
 
 const val FOUNDER_FEEDBACK_MAX_LENGTH = 8000
+
+/** Trusted recognition facts for program copy. Reading this does not grant Pro. */
+data class FounderMemberAccess(
+    val recognized: Boolean = false,
+    val lifetime: Boolean = false,
+    val proActive: Boolean = false,
+    val proExpiresAt: Instant? = null
+)
 
 data class FounderProgramUiState(
     val loading: Boolean = true,
@@ -36,6 +45,13 @@ data class FounderProgramUiState(
     val requirementsComplete: Boolean = false,
     val enrolledOn: LocalDate? = null,
     val deadline: LocalDate? = null,
+    val deadlineAt: Instant? = null,
+    val enrollmentWelcome: Boolean = false,
+    val enrollmentOpen: Boolean = true,
+    val founderRecognized: Boolean = false,
+    val founderLifetime: Boolean = false,
+    val founderProActive: Boolean = false,
+    val founderProExpiresAt: Instant? = null,
     val rejectionReason: String? = null,
     val feedbackDraft: String = "",
     val feedbackBlank: Boolean = false,
@@ -76,12 +92,26 @@ fun FounderJoinResult.toNotice(): FounderJoinNotice {
     }
 }
 
+/**
+ * The welcome is shown once, after this screen enrolls a new participant.
+ * Reopening the program, resuming a session, and process recreation do not set it.
+ */
+internal fun showEnrollmentWelcome(
+    statusBefore: FounderProgramStatus,
+    result: FounderJoinResult
+): Boolean {
+    return statusBefore == FounderProgramStatus.NotEnrolled &&
+        result == FounderJoinResult.Enrolled
+}
+
 class FounderProgramViewModel(
     private val coordinator: FounderProgramCoordinator,
     private val rules: FounderProgramRules,
     private val versionName: String,
     private val milestoneAcknowledgements: FounderMilestoneAcknowledgementStore,
     private val availability: FounderProgramAvailability = FounderProgramAvailability.Open,
+    private val enrollmentOpen: () -> Boolean = { availability == FounderProgramAvailability.Open },
+    private val availabilityTicks: Flow<Int> = flowOf(0),
     private val joinFounder: suspend () -> FounderJoinResult = { FounderJoinResult.Rejected },
     private val sessionRevision: Flow<Int> = flowOf(0),
     private val sessionPresent: () -> Boolean = { true },
@@ -99,6 +129,7 @@ class FounderProgramViewModel(
     private val acknowledgements = MutableStateFlow<FounderMilestoneAcknowledgements?>(null)
     private val joining = MutableStateFlow(false)
     private val joinNotice = MutableStateFlow(FounderJoinNotice.None)
+    private val enrollmentWelcome = MutableStateFlow(false)
 
     private val programUi: StateFlow<FounderProgramUiState> = combine(
         coordinator.view,
@@ -139,6 +170,7 @@ class FounderProgramViewModel(
                 state.status == FounderProgramStatus.Approved,
             enrolledOn = state.enrolledOn,
             deadline = state.deadline,
+            deadlineAt = state.deadlineAt,
             rejectionReason = state.rejectionReason,
             feedbackDraft = draft,
             feedbackBlank = blank,
@@ -166,11 +198,14 @@ class FounderProgramViewModel(
         programUi,
         joining,
         joinNotice,
-        sessionRevision
-    ) { program, active, notice, _ ->
+        enrollmentWelcome,
+        combine(sessionRevision, availabilityTicks) { _, _ -> Unit }
+    ) { program, active, notice, welcome, _ ->
         program.copy(
             joining = active,
             joinNotice = notice,
+            enrollmentWelcome = welcome && program.status != FounderProgramStatus.NotEnrolled,
+            enrollmentOpen = enrollmentOpen(),
             sessionRequired = program.status != FounderProgramStatus.NotEnrolled &&
                 coordinator.currentState().backendOwned &&
                 !sessionPresent()
@@ -178,7 +213,7 @@ class FounderProgramViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = programUi.value
+        initialValue = programUi.value.copy(enrollmentOpen = enrollmentOpen())
     )
 
     init {
@@ -207,19 +242,35 @@ class FounderProgramViewModel(
         if (joining.value || joinNotice.value == FounderJoinNotice.AlreadyUsed) {
             return
         }
-        if (!founderEnrollmentAllowed(availability, coordinator.currentState().status)) {
+        if (!enrollmentOpen() ||
+            !founderEnrollmentAllowed(
+                if (enrollmentOpen()) FounderProgramAvailability.Open else FounderProgramAvailability.Closed,
+                coordinator.currentState().status
+            )
+        ) {
+            if (!enrollmentOpen()) {
+                joinNotice.value = FounderJoinNotice.Closed
+            }
             return
         }
         joining.value = true
         joinNotice.value = FounderJoinNotice.None
         viewModelScope.launch {
+            val statusBefore = coordinator.currentState().status
             val result = joinFounder()
             if (result == FounderJoinResult.InProgress) {
                 return@launch
             }
             joining.value = false
             joinNotice.value = result.toNotice()
+            if (showEnrollmentWelcome(statusBefore, result)) {
+                enrollmentWelcome.value = true
+            }
         }
+    }
+
+    fun dismissEnrollmentWelcome() {
+        enrollmentWelcome.value = false
     }
 
     /**

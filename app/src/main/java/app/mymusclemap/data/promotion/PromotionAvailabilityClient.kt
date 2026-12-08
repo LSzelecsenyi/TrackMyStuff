@@ -9,7 +9,9 @@ import java.io.IOException
 
 data class PromotionAvailability(
     val proDiscoveryEnabled: Boolean,
-    val welcomeBackEnabled: Boolean
+    val welcomeBackEnabled: Boolean,
+    /** Null when this response did not include the field. That is not confirmed closure. */
+    val founderProgramActive: Boolean? = null
 )
 
 /**
@@ -37,17 +39,40 @@ class PromotionAvailabilityClient(
                     return@withContext null
                 }
                 val body = response.body.string()
-                val json = JSONObject(body)
-                val shared = json.optBoolean("promotionsEnabled", false)
-                PromotionAvailability(
-                    proDiscoveryEnabled = if (json.has("proDiscoveryEnabled")) json.getBoolean("proDiscoveryEnabled") else shared,
-                    welcomeBackEnabled = if (json.has("welcomeBackEnabled")) json.getBoolean("welcomeBackEnabled") else shared
-                )
+                parsePromotionAvailability(body)
             }
         } catch (error: IOException) {
             null
         } catch (error: org.json.JSONException) {
             null
+        }
+    }
+
+    companion object {
+        fun parsePromotionAvailability(body: String): PromotionAvailability? {
+            val json = try {
+                JSONObject(body)
+            } catch (error: org.json.JSONException) {
+                return null
+            }
+            val shared = json.optBoolean("promotionsEnabled", false)
+            return PromotionAvailability(
+                proDiscoveryEnabled = if (json.has("proDiscoveryEnabled")) {
+                    json.getBoolean("proDiscoveryEnabled")
+                } else {
+                    shared
+                },
+                welcomeBackEnabled = if (json.has("welcomeBackEnabled")) {
+                    json.getBoolean("welcomeBackEnabled")
+                } else {
+                    shared
+                },
+                founderProgramActive = if (json.has("founderProgramActive")) {
+                    json.getBoolean("founderProgramActive")
+                } else {
+                    null
+                }
+            )
         }
     }
 }

@@ -2,6 +2,7 @@ package app.mymusclemap.data.preferences
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.mymusclemap.data.promotion.PromotionAvailabilityClient
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,6 +69,44 @@ class ProDiscoveryStoreTest {
         val later = PromotionAvailabilityStore(context)
         later.load()
         assertTrue(later.promotionsEnabled())
+    }
+
+    @Test
+    fun founderAvailabilityStaysUnknownUntilASuccessfulRead() = runBlocking {
+        val store = PromotionAvailabilityStore(context)
+        store.clear()
+        val restarted = PromotionAvailabilityStore(context)
+        restarted.load()
+        assertNull(restarted.founderProgramActive())
+        restarted.apply(proDiscoveryEnabled = true, welcomeBackEnabled = true)
+        assertNull(restarted.founderProgramActive())
+        restarted.apply(proDiscoveryEnabled = true, welcomeBackEnabled = true, founderProgramActive = false)
+        val later = PromotionAvailabilityStore(context)
+        later.load()
+        assertEquals(false, later.founderProgramActive())
+        later.apply(proDiscoveryEnabled = false, welcomeBackEnabled = false, founderProgramActive = null)
+        assertEquals(false, later.founderProgramActive())
+        later.clear()
+        assertNull(later.founderProgramActive())
+    }
+
+    @Test
+    fun promotionAvailabilityParsesTheFounderFlagWithoutTreatingAMissingFieldAsClosed() {
+        val open = PromotionAvailabilityClient.parsePromotionAvailability(
+            """{"promotionsEnabled":true,"founderProgramActive":true}"""
+        )
+        val closed = PromotionAvailabilityClient.parsePromotionAvailability(
+            """{"promotionsEnabled":true,"founderProgramActive":false}"""
+        )
+        val missing = PromotionAvailabilityClient.parsePromotionAvailability(
+            """{"promotionsEnabled":true}"""
+        )
+        val broken = PromotionAvailabilityClient.parsePromotionAvailability("{")
+        assertEquals(true, open?.founderProgramActive)
+        assertEquals(false, closed?.founderProgramActive)
+        assertNull(missing?.founderProgramActive)
+        assertEquals(true, missing?.proDiscoveryEnabled)
+        assertNull(broken)
     }
 
     private fun real() = ProDiscoveryStore(context, ProDiscoveryStoreKind.REAL)

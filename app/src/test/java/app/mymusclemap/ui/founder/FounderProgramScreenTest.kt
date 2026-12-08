@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.mymusclemap.R
@@ -41,7 +42,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w360dp-h2000dp")
@@ -124,6 +128,8 @@ class FounderProgramScreenTest {
         val deadline = LocalDate.of(2026, 11, 17)
         render(ui(fastRules, status = FounderProgramStatus.ActiveFree, deadline = deadline))
         composeRule.onNodeWithText(testString(R.string.founder_in_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag(FOUNDER_GET_STARTED).assertDoesNotExist()
+        composeRule.onNodeWithText(testString(R.string.founder_enrolled_welcome_title)).assertDoesNotExist()
         composeRule.onNodeWithText(unlock(fastRules.temporaryProWorkoutCount)).assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.founder_deadline, UiFormatters.longDate(deadline))).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.founder_next_first_workout)).assertIsDisplayed()
@@ -264,8 +270,10 @@ class FounderProgramScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(testString(R.string.founder_milestone_qualified_title)).assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.founder_pending_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_pending_complete)).assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.founder_pending_review)).assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.founder_pending_body)).assertIsDisplayed()
+        composeRule.onNodeWithTag(FOUNDER_REMAINING).assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.founder_feedback_save)).assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.founder_report_submit)).assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.founder_deadline, UiFormatters.longDate(LocalDate.of(2026, 11, 17)))).assertDoesNotExist()
@@ -275,7 +283,7 @@ class FounderProgramScreenTest {
     }
 
     @Test
-    fun approvedScreenPresentsFoundingMemberAndLifetimePro() {
+    fun approvedScreenPresentsPermanentRecognitionWithoutALifetimePromise() {
         var state by mutableStateOf(
             ui(
                 fastRules,
@@ -303,7 +311,10 @@ class FounderProgramScreenTest {
         composeRule.onNodeWithTag(FOUNDER_MILESTONE_CONTINUE).assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.founder_member_title)).assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.founder_member_pro)).assertIsDisplayed()
-        composeRule.onAllNodesWithText(testString(R.string.founder_badge)).assertCountEquals(2)
+        composeRule.onNodeWithText(testString(R.string.founder_member_pro_unconfirmed)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_member_lifetime)).assertDoesNotExist()
+        composeRule.onNodeWithTag(FOUNDER_MEMBER_ART).assertIsDisplayed()
+        composeRule.onAllNodesWithText(testString(R.string.founder_badge)).assertCountEquals(1)
         composeRule.onNodeWithText("Approved").assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.founder_feedback_save)).assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.founder_report_submit)).assertDoesNotExist()
@@ -318,7 +329,10 @@ class FounderProgramScreenTest {
         render(ui(FounderProgramRules.Production, status = FounderProgramStatus.Expired, workouts = 1, days = 1))
         composeRule.onNodeWithText(testString(R.string.founder_expired_title)).assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.founder_expired_body)).assertIsDisplayed()
-        composeRule.onNodeWithText(testString(R.string.founder_expired_open)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_expired_open)).assertDoesNotExist()
+        composeRule.onNodeWithText(testString(R.string.founder_enroll)).assertDoesNotExist()
+        composeRule.onNodeWithText(testString(R.string.founder_progress_title)).assertDoesNotExist()
+        composeRule.onNodeWithTag(FOUNDER_REMAINING).assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.founder_milestone_pro_title)).assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.founder_pending_review)).assertDoesNotExist()
     }
@@ -339,8 +353,155 @@ class FounderProgramScreenTest {
         )
         composeRule.onNodeWithText(testString(R.string.founder_rejected_title)).assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.founder_rejected_body)).assertIsDisplayed()
-        composeRule.onNodeWithText(testString(R.string.founder_rejected_reason, reason)).assertIsDisplayed()
+        composeRule.onNodeWithText(reason).assertDoesNotExist()
+        composeRule.onNodeWithText(testString(R.string.founder_enroll)).assertDoesNotExist()
+        composeRule.onNodeWithTag(FOUNDER_REMAINING).assertDoesNotExist()
         composeRule.onNodeWithText(testString(R.string.founder_milestone_member_title)).assertDoesNotExist()
+    }
+
+    @Test
+    fun closedEnrollmentKeepsTheIntroductionAndHidesJoin() {
+        render(ui(FounderProgramRules.Production).copy(enrollmentOpen = false))
+        composeRule.onNodeWithText(testString(R.string.founder_welcome_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_welcome_lead)).assertIsDisplayed()
+        composeRule.onNodeWithTag(FOUNDER_ENROLL).assertDoesNotExist()
+        composeRule.onNodeWithText(testString(R.string.founder_join_closed)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aBackendClosedResponseRemovesTheJoinAction() {
+        render(ui(FounderProgramRules.Production).copy(joinNotice = FounderJoinNotice.Closed))
+        composeRule.onNodeWithTag(FOUNDER_ENROLL).assertDoesNotExist()
+        composeRule.onNodeWithText(testString(R.string.founder_join_closed)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aFullProgramKeepsTheIntroductionAndExplainsCapacity() {
+        render(ui(FounderProgramRules.Production).copy(joinNotice = FounderJoinNotice.Full))
+        composeRule.onNodeWithTag(FOUNDER_ENROLL).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_join_full)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aNetworkFailureNoticeKeepsJoinAvailable() {
+        render(ui(FounderProgramRules.Production).copy(joinNotice = FounderJoinNotice.Unavailable))
+        composeRule.onNodeWithTag(FOUNDER_ENROLL).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_join_unavailable)).assertIsDisplayed()
+    }
+
+    @Test
+    fun recognizedFounderWithoutALocalRecordSeesMemberCopy() {
+        render(ui(fastRules).copy(founderRecognized = true))
+        composeRule.onNodeWithTag(FOUNDER_MEMBER_ART).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_member_title)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_member_pro_unconfirmed)).assertIsDisplayed()
+        composeRule.onNodeWithTag(FOUNDER_ENROLL).assertDoesNotExist()
+        composeRule.onNodeWithText(testString(R.string.founder_welcome_title)).assertDoesNotExist()
+    }
+
+    @Test
+    fun legacyLifetimeExplainsANonExpiringGrant() {
+        render(
+            ui(fastRules, status = FounderProgramStatus.Approved, workouts = 2, days = 1, feedback = true, report = true)
+                .copy(founderLifetime = true)
+        )
+        composeRule.onNodeWithText(testString(R.string.founder_member_lifetime)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_member_pro_unconfirmed)).assertDoesNotExist()
+        composeRule.onNodeWithText(testString(R.string.founder_member_pro_ended, "x")).assertDoesNotExist()
+    }
+
+    @Test
+    fun activeFounderProShowsTheConfirmedEnd() {
+        val expiresAt = Instant.parse("2026-12-01T15:30:00Z")
+        val zone = ZoneOffset.UTC
+        render(
+            ui(fastRules, status = FounderProgramStatus.Approved, workouts = 2, days = 1, feedback = true, report = true)
+                .copy(founderProActive = true, founderProExpiresAt = expiresAt),
+            zone = zone
+        )
+        composeRule.onNodeWithText(
+            testString(R.string.founder_member_pro_until, UiFormatters.dateTime(expiresAt.atZone(zone)))
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_member_lifetime)).assertDoesNotExist()
+    }
+
+    @Test
+    fun expiredFounderProKeepsRecognitionWithoutActivePro() {
+        val expiresAt = Instant.parse("2026-06-01T15:30:00Z")
+        val zone = ZoneOffset.UTC
+        render(
+            ui(fastRules, status = FounderProgramStatus.Approved, workouts = 2, days = 1, feedback = true, report = true)
+                .copy(founderProActive = false, founderProExpiresAt = expiresAt),
+            zone = zone
+        )
+        val ended = testString(
+            R.string.founder_member_pro_ended,
+            UiFormatters.dateTime(expiresAt.atZone(zone))
+        )
+        composeRule.onNodeWithText(ended).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_member_lifetime)).assertDoesNotExist()
+        composeRule.onNodeWithText(
+            testString(R.string.founder_member_pro_until, UiFormatters.dateTime(expiresAt.atZone(zone)))
+        ).assertDoesNotExist()
+    }
+
+    @Test
+    fun anActiveDeadlineUsesTheInstantInTheDeviceZone() {
+        val deadlineAt = Instant.parse("2026-07-16T02:00:00Z")
+        val now = Instant.parse("2026-07-15T18:00:00Z")
+        val zone = ZoneId.of("America/Los_Angeles")
+        render(
+            ui(fastRules, status = FounderProgramStatus.ActiveFree, deadline = LocalDate.of(2026, 7, 16))
+                .copy(deadlineAt = deadlineAt),
+            now = now,
+            zone = zone
+        )
+        composeRule.onNodeWithText(
+            testString(R.string.founder_deadline_at, UiFormatters.dateTime(deadlineAt.atZone(zone)))
+        ).performScrollTo().assertIsDisplayed()
+        val hours = ApplicationProvider.getApplicationContext<Context>()
+            .resources
+            .getQuantityString(R.plurals.founder_remaining_hours, 8, 8)
+        composeRule.onNodeWithText(testString(R.string.founder_remaining_left, hours)).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            testString(R.string.founder_deadline, UiFormatters.longDate(LocalDate.of(2026, 7, 16)))
+        ).assertDoesNotExist()
+    }
+
+    @Test
+    fun minutesLeftAreNotRoundedToAnotherCalendarDay() {
+        val deadlineAt = Instant.parse("2026-07-16T02:00:00Z")
+        val now = Instant.parse("2026-07-16T01:20:00Z")
+        val zone = ZoneId.of("America/Los_Angeles")
+        render(
+            ui(
+                fastRules,
+                status = FounderProgramStatus.ActivePro,
+                deadline = LocalDate.of(2026, 7, 15),
+                acknowledgements = FounderMilestoneAcknowledgements(temporaryProUnlocked = true)
+            ).copy(deadlineAt = deadlineAt),
+            now = now,
+            zone = zone
+        )
+        val minutes = ApplicationProvider.getApplicationContext<Context>()
+            .resources
+            .getQuantityString(R.plurals.founder_remaining_minutes, 40, 40)
+        composeRule.onNodeWithText(testString(R.string.founder_remaining_left, minutes))
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_deadline_reached)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aStoredDateWithoutAnInstantStaysDateOnly() {
+        val deadline = LocalDate.of(2026, 7, 16)
+        render(
+            ui(fastRules, status = FounderProgramStatus.ActiveFree, deadline = deadline)
+        )
+        composeRule.onNodeWithText(
+            testString(R.string.founder_deadline, UiFormatters.longDate(deadline))
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(FOUNDER_REMAINING).assertDoesNotExist()
     }
 
     @Test
@@ -419,20 +580,94 @@ class FounderProgramScreenTest {
         assertTrue(submit.bottom <= root.bottom - keyboardPx + 1f)
     }
 
+    @Test
+    fun successfulEnrollmentShowsAWelcomeAndGetStartedReturnsWithoutEnrollingAgain() {
+        var started = 0
+        var enrolled = 0
+        val deadlineAt = Instant.parse("2026-07-16T02:00:00Z")
+        val now = Instant.parse("2026-07-15T18:00:00Z")
+        val zone = ZoneOffset.UTC
+        render(
+            ui(fastRules, status = FounderProgramStatus.ActiveFree, deadline = LocalDate.of(2026, 7, 16))
+                .copy(deadlineAt = deadlineAt, enrollmentWelcome = true),
+            onEnroll = { enrolled += 1 },
+            onGetStarted = { started += 1 },
+            now = now,
+            zone = zone
+        )
+        composeRule.onNodeWithContentDescription(testString(R.string.app_name)).assertIsDisplayed()
+        composeRule.onNodeWithTag(FOUNDER_MARK).assertDoesNotExist()
+        composeRule.onNodeWithText(testString(R.string.founder_enrolled_welcome_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_in_title)).assertDoesNotExist()
+        composeRule.onNodeWithText(testString(R.string.founder_enrolled_welcome_message)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_progress_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_next_first_workout)).assertDoesNotExist()
+        composeRule.onNodeWithText(
+            ApplicationProvider.getApplicationContext<Context>()
+                .resources
+                .getQuantityString(R.plurals.founder_progress_temporary_pro, 1, 0, 1)
+        ).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(
+            testString(R.string.founder_deadline_at, UiFormatters.dateTime(deadlineAt.atZone(zone)))
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag(FOUNDER_REMAINING).assertIsDisplayed()
+        composeRule.onNodeWithTag(FOUNDER_GET_STARTED).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(testString(R.string.founder_enrolled_progress_hint)).assertIsDisplayed()
+        assertEquals(1, started)
+        assertEquals(0, enrolled)
+    }
+
+    @Test
+    fun enrollmentWelcomeKeepsGetStartedReachableOnAShortScreen() {
+        render(
+            ui(fastRules, status = FounderProgramStatus.ActiveFree, deadline = LocalDate.of(2026, 7, 16))
+                .copy(
+                    deadlineAt = Instant.parse("2026-07-16T02:00:00Z"),
+                    enrollmentWelcome = true
+                ),
+            viewportWidth = 320.dp,
+            viewportHeight = 480.dp
+        )
+        composeRule.onNodeWithTag(FOUNDER_GET_STARTED).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_enrolled_progress_hint)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.founder_progress_title)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(FOUNDER_GET_STARTED).assertIsDisplayed()
+    }
+
     private fun render(
         state: FounderProgramUiState = ui(fastRules),
         onEnroll: () -> Unit = {},
+        onGetStarted: () -> Unit = {},
         onAcknowledge: () -> Unit = {},
-        onBack: () -> Unit = {}
+        onBack: () -> Unit = {},
+        now: Instant = Instant.parse("2026-06-01T12:00:00Z"),
+        zone: ZoneId = ZoneOffset.UTC,
+        viewportWidth: Dp = 360.dp,
+        viewportHeight: Dp = 2000.dp
     ) {
-        render(state = { state }, onEnroll = onEnroll, onAcknowledge = onAcknowledge, onBack = onBack)
+        render(
+            state = { state },
+            onEnroll = onEnroll,
+            onGetStarted = onGetStarted,
+            onAcknowledge = onAcknowledge,
+            onBack = onBack,
+            now = now,
+            zone = zone,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight
+        )
     }
 
     private fun render(
         state: () -> FounderProgramUiState,
         onEnroll: () -> Unit = {},
+        onGetStarted: () -> Unit = {},
         onAcknowledge: () -> Unit = {},
-        onBack: () -> Unit = {}
+        onBack: () -> Unit = {},
+        now: Instant = Instant.parse("2026-06-01T12:00:00Z"),
+        zone: ZoneId = ZoneOffset.UTC,
+        viewportWidth: Dp = 360.dp,
+        viewportHeight: Dp = 2000.dp
     ) {
         composeRule.setContent {
             val density = LocalDensity.current
@@ -442,17 +677,20 @@ class FounderProgramScreenTest {
                 WeightTrackerThemeForPreview {
                     Box(
                         modifier = Modifier
-                            .width(360.dp)
-                            .height(2000.dp)
+                            .width(viewportWidth)
+                            .height(viewportHeight)
                             .fillMaxSize()
                     ) {
                         FounderProgramScreen(
                             state = state(),
                             onBack = onBack,
                             onEnroll = onEnroll,
+                            onGetStarted = onGetStarted,
                             onFeedbackChange = {},
                             onSubmitReport = {},
-                            onAcknowledgeMilestone = onAcknowledge
+                            onAcknowledgeMilestone = onAcknowledge,
+                            now = now,
+                            zone = zone
                         )
                     }
                 }

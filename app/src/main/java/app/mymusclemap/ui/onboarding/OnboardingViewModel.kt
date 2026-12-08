@@ -39,6 +39,9 @@ class OnboardingViewModel(
     private val founderInvitations: FounderMilestoneAcknowledgementStore? = null,
     private val founderProgram: FounderProgramCoordinator? = null,
     private val founderAvailability: FounderProgramAvailability = FounderProgramAvailability.Open,
+    private val founderEnrollmentOpen: () -> Boolean = {
+        founderAvailability == FounderProgramAvailability.Open
+    },
     private val founderJoin: (suspend () -> FounderJoinResult)? = null,
     initialUnitSystem: UnitSystem = UnitSystem.METRIC,
     private val persistUnitSystem: suspend (UnitSystem) -> Unit = {},
@@ -88,14 +91,14 @@ class OnboardingViewModel(
             if (
                 invitations == null ||
                 program == null ||
-                founderAvailability != FounderProgramAvailability.Open
+                !founderEnrollmentOpen()
             ) {
                 stepState.value = OnboardingStep.WeeklyGoal
                 return@launch
             }
             program.refresh()
             val offer = shouldOfferFounderOnboardingInvitation(
-                availability = founderAvailability,
+                availability = FounderProgramAvailability.Open,
                 status = program.currentState().status,
                 acknowledgements = invitations.load()
             )
@@ -113,6 +116,10 @@ class OnboardingViewModel(
             joinNoticeState.value == FounderJoinNotice.AlreadyUsed ||
             stepState.value != OnboardingStep.FounderInvitation
         ) {
+            return
+        }
+        if (!founderEnrollmentOpen()) {
+            joinNoticeState.value = FounderJoinNotice.Closed
             return
         }
         val join = founderJoin ?: return
