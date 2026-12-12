@@ -49,26 +49,27 @@ object DaySheetFactory {
     }
 
     /**
-     * Names of projected plan rows that the materialized schedule list does not already show.
-     * A virtual occurrence can mark the Overview day before it is stored.
+     * Projected obligations that the materialized schedule list does not already show.
+     * Matching is the stored occurrence id. A shared template name is not the same obligation,
+     * so a second Láb stays visible beside a different stored Láb.
      */
+    fun unexplainedPlanRows(
+        rows: List<PlanWorkoutRow>,
+        scheduledWorkouts: List<ScheduledWorkout>
+    ): List<PlanWorkoutRow> {
+        val shown = scheduledWorkouts.map { it.id }.toSet()
+        return rows.filter { row ->
+            !row.skipped &&
+                row.status != ScheduledWorkoutStatus.COMPLETED &&
+                (row.materializedId == null || row.materializedId !in shown)
+        }
+    }
+
     fun unexplainedPlanNames(
         rows: List<PlanWorkoutRow>,
         scheduledWorkouts: List<ScheduledWorkout>
     ): List<String> {
-        val remaining = scheduledWorkouts.map { it.templateName }.toMutableList()
-        return rows.mapNotNull { row ->
-            if (row.skipped || row.status == ScheduledWorkoutStatus.COMPLETED) {
-                return@mapNotNull null
-            }
-            val match = remaining.indexOf(row.templateName)
-            if (match >= 0) {
-                remaining.removeAt(match)
-                null
-            } else {
-                row.templateName
-            }
-        }
+        return unexplainedPlanRows(rows, scheduledWorkouts).map { it.templateName }
     }
 
     /**

@@ -35,6 +35,7 @@ data class CycleEditorUiState(
     val confirmTruncate: Boolean = false,
     val truncateSlots: Int = 0,
     val confirmWeekReplace: Boolean = false,
+    val confirmActiveUpdate: Boolean = false,
     val geometryBlocked: Boolean = false,
     val message: CycleEditorMessage? = null,
     val close: Boolean = false,
@@ -200,6 +201,38 @@ class ScheduleCycleEditorViewModel(
         if (!guardManage()) {
             return
         }
+        val current = state.value
+        if (current.active && current.draft != savedDraft) {
+            state.update { it.copy(confirmActiveUpdate = true) }
+            return
+        }
+        persist()
+    }
+
+    fun confirmActiveUpdate() {
+        if (!state.value.confirmActiveUpdate) {
+            return
+        }
+        if (!canManage()) {
+            state.update {
+                it.copy(
+                    confirmActiveUpdate = false,
+                    canManage = false,
+                    message = CycleEditorMessage.ReadOnly,
+                    picker = null
+                )
+            }
+            return
+        }
+        state.update { it.copy(confirmActiveUpdate = false) }
+        persist()
+    }
+
+    fun dismissActiveUpdate() {
+        state.update { it.copy(confirmActiveUpdate = false) }
+    }
+
+    private fun persist() {
         val current = state.value
         viewModelScope.launch {
             when (val result = store.save(scheduleId, current.name, current.draft)) {

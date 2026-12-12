@@ -34,18 +34,15 @@ object StartWorkoutGrouping {
     }
 
     /**
-     * Plans already shown as a startable occurrence stay out of the template list.
-     * Without Advanced Planning those occurrences are not offered, so the same plan
-     * stays available as an ordinary unscheduled start.
+     * Ordinary plans stay in the picker even when the same plan is also scheduled today.
+     * Locked plans stay out. [canSchedule] does not hide a plan; Advanced Planning only
+     * changes which scheduled actions the hub offers.
      */
     fun pickerTemplates(
         orderedTemplates: List<TemplateListItem>,
         grouped: GroupedStartWorkouts,
-        canSchedule: Boolean
+        @Suppress("UNUSED_PARAMETER") canSchedule: Boolean
     ): List<TemplateListItem> {
-        if (canSchedule) {
-            return grouped.available
-        }
         val locked = grouped.locked.map { it.template.id }.toSet()
         return orderedTemplates.filter { item ->
             !item.template.archived && item.template.id !in locked

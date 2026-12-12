@@ -8,17 +8,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,9 +47,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.mymusclemap.R
@@ -55,10 +62,12 @@ import app.mymusclemap.ui.theme.AppDimens
 import app.mymusclemap.ui.theme.sheetContainerColor
 import app.mymusclemap.ui.theme.AppShapeTokens
 import app.mymusclemap.ui.theme.AppTypeTokens
+import app.mymusclemap.ui.theme.StrictBrand
 
 internal const val START_PICKER_SHEET = "workout-start-picker-sheet"
 internal const val START_PICKER_TITLE = "workout-start-picker-title"
 internal const val START_PICKER_TODAY_SECTION = "workout-start-picker-today"
+internal const val START_PICKER_OTHER = "workout-start-picker-other"
 internal const val START_PICKER_MANAGE = "workout-start-picker-manage"
 internal const val START_PICKER_CREATE = "workout-start-picker-create"
 internal const val START_PICKER_EMPTY = "workout-start-picker-empty"
@@ -70,6 +79,7 @@ internal const val START_PICKER_PLAN = "workout-quick-plan"
 internal fun startPickerRowTag(id: Long): String = "workout-start-picker-row-$id"
 internal fun startPickerLockedRowTag(id: Long): String = "workout-start-picker-locked-$id"
 internal fun startPickerScheduledRowTag(id: Long): String = "workout-start-picker-scheduled-$id"
+internal fun startPickerPlannedCardTag(id: String): String = "workout-planned-card-$id"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,7 +100,8 @@ fun WorkoutStartPickerSheet(
     onResume: () -> Unit = {},
     occurrences: List<QuickStartOccurrence> = emptyList(),
     onStartOccurrence: (QuickStartOccurrence) -> Unit = {},
-    onOpenPlan: () -> Unit = {}
+    onOpenPlan: () -> Unit = {},
+    holdingChoice: Boolean = false
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val keyboard = LocalSoftwareKeyboardController.current
@@ -99,8 +110,8 @@ fun WorkoutStartPickerSheet(
     LaunchedEffect(Unit) {
         keyboard?.hide()
     }
-    LaunchedEffect(starting) {
-        if (!starting) {
+    LaunchedEffect(starting, holdingChoice) {
+        if (!starting && !holdingChoice) {
             selected = false
         }
     }
@@ -144,116 +155,152 @@ fun WorkoutStartPickerSheet(
                 )
                 Spacer(Modifier.height(AppDimens.itemGap))
             }
-            if (occurrences.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.quick_start_today_section),
-                    style = AppTypeTokens.sectionKicker,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag(START_PICKER_TODAY_SECTION)
-                )
-                Spacer(Modifier.height(AppDimens.headerStackGap))
-                occurrences.forEach { item ->
-                    val source = if (item.manual) {
-                        stringResource(R.string.quick_start_manual)
-                    } else {
-                        item.scheduleName ?: stringResource(R.string.quick_start_recurring)
-                    }
-                    ScheduledQuickStartRow(
-                        name = item.templateName,
-                        meta = source,
-                        actionLabel = stringResource(
-                            if (item.inProgress) R.string.action_continue else R.string.action_start_workout
-                        ),
-                        enabled = !starting && !resumeAvailable,
-                        testTag = "workout-quick-${item.key}",
-                        onClick = {
-                            if (starting || selected || resumeAvailable) {
-                                return@ScheduledQuickStartRow
-                            }
-                            selected = true
-                            onStartOccurrence(item)
-                        }
-                    )
-                }
-                Spacer(Modifier.height(AppDimens.itemGap))
-            }
-            val hasToday = todayPlanned.isNotEmpty() || todayInProgress.isNotEmpty()
+            val plannedCount = occurrences.size + todayPlanned.size + todayInProgress.size
             val hasPlans = templates.isNotEmpty() || lockedTemplates.isNotEmpty()
-            if (hasToday) {
-                Text(
-                    text = stringResource(R.string.quick_start_today_section),
-                    style = AppTypeTokens.sectionKicker,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag(START_PICKER_TODAY_SECTION)
-                )
+            val scheduledStartsEnabled = !starting && !resumeAvailable
+            if (plannedCount > 1) {
+                PlannedSectionLabel()
                 Spacer(Modifier.height(AppDimens.headerStackGap))
-                todayPlanned.forEachIndexed { index, item ->
-                    ScheduledQuickStartRow(
-                        name = item.templateName,
-                        meta = stringResource(
-                            R.string.template_row_meta,
-                            item.exerciseCount,
-                            item.plannedSetCount
-                        ),
-                        actionLabel = stringResource(R.string.action_start_workout),
-                        enabled = !starting,
-                        testTag = startPickerScheduledRowTag(item.id),
-                        onClick = {
-                            if (starting || selected) {
-                                return@ScheduledQuickStartRow
-                            }
-                            selected = true
-                            onStartScheduled(item)
-                        }
-                    )
-                    if (index != todayPlanned.lastIndex || todayInProgress.isNotEmpty() || hasPlans) {
-                        HorizontalDivider(
-                            thickness = AppDimens.strokeThin,
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
-                    }
+            }
+            var primaryPlanTagUsed = false
+            fun openPlanTag(suffix: String): String {
+                if (!primaryPlanTagUsed) {
+                    primaryPlanTagUsed = true
+                    return START_PICKER_PLAN
                 }
-                todayInProgress.forEachIndexed { index, item ->
-                    ScheduledQuickStartRow(
-                        name = item.templateName,
-                        meta = stringResource(R.string.schedule_status_in_progress),
-                        actionLabel = stringResource(R.string.action_continue),
-                        enabled = !starting,
-                        testTag = startPickerScheduledRowTag(item.id),
-                        onClick = {
-                            if (starting || selected) {
-                                return@ScheduledQuickStartRow
-                            }
-                            selected = true
-                            onContinueScheduled(item)
-                        }
-                    )
-                    if (index != todayInProgress.lastIndex || hasPlans) {
-                        HorizontalDivider(
-                            thickness = AppDimens.strokeThin,
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
-                    }
-                }
-                if (hasPlans) {
+                return "workout-quick-open-$suffix"
+            }
+            occurrences.forEachIndexed { index, item ->
+                if (index > 0) {
                     Spacer(Modifier.height(AppDimens.itemGap))
                 }
-            }
-            TextButton(
-                onClick = {
-                    if (selected) {
-                        return@TextButton
+                val source = if (item.manual) {
+                    stringResource(R.string.quick_start_manual)
+                } else {
+                    item.scheduleName ?: stringResource(R.string.quick_start_recurring)
+                }
+                PlannedWorkoutCard(
+                    name = item.templateName,
+                    meta = source,
+                    actionLabel = stringResource(
+                        if (item.inProgress) R.string.action_continue else R.string.action_start_workout
+                    ),
+                    enabled = scheduledStartsEnabled,
+                    actionTag = "workout-quick-${item.key}",
+                    cardTag = startPickerPlannedCardTag(item.key),
+                    openPlanTag = openPlanTag(item.key),
+                    showSectionLabel = plannedCount == 1,
+                    compact = plannedCount > 1,
+                    onStart = {
+                        if (starting || selected || resumeAvailable) {
+                            return@PlannedWorkoutCard
+                        }
+                        selected = true
+                        onStartOccurrence(item)
+                    },
+                    onOpenPlan = {
+                        if (selected) {
+                            return@PlannedWorkoutCard
+                        }
+                        selected = true
+                        onOpenPlan()
                     }
-                    selected = true
-                    onOpenPlan()
-                },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = AppDimens.minTouch)
-                    .testTag(START_PICKER_PLAN)
-            ) {
-                Text(stringResource(R.string.quick_start_open_plan))
+                )
             }
-            if (!hasPlans && !hasToday && occurrences.isEmpty() && !resumeAvailable) {
+            todayPlanned.forEachIndexed { index, item ->
+                if (occurrences.isNotEmpty() || index > 0) {
+                    Spacer(Modifier.height(AppDimens.itemGap))
+                }
+                PlannedWorkoutCard(
+                    name = item.templateName,
+                    meta = stringResource(
+                        R.string.template_row_meta,
+                        item.exerciseCount,
+                        item.plannedSetCount
+                    ),
+                    actionLabel = stringResource(R.string.action_start_workout),
+                    enabled = scheduledStartsEnabled,
+                    actionTag = startPickerScheduledRowTag(item.id),
+                    cardTag = startPickerPlannedCardTag("scheduled-${item.id}"),
+                    openPlanTag = openPlanTag("scheduled-${item.id}"),
+                    showSectionLabel = plannedCount == 1,
+                    compact = plannedCount > 1,
+                    onStart = {
+                        if (starting || selected || resumeAvailable) {
+                            return@PlannedWorkoutCard
+                        }
+                        selected = true
+                        onStartScheduled(item)
+                    },
+                    onOpenPlan = {
+                        if (selected) {
+                            return@PlannedWorkoutCard
+                        }
+                        selected = true
+                        onOpenPlan()
+                    }
+                )
+            }
+            todayInProgress.forEachIndexed { index, item ->
+                if (occurrences.isNotEmpty() || todayPlanned.isNotEmpty() || index > 0) {
+                    Spacer(Modifier.height(AppDimens.itemGap))
+                }
+                PlannedWorkoutCard(
+                    name = item.templateName,
+                    meta = stringResource(R.string.schedule_status_in_progress),
+                    actionLabel = stringResource(R.string.action_continue),
+                    enabled = scheduledStartsEnabled,
+                    actionTag = startPickerScheduledRowTag(item.id),
+                    cardTag = startPickerPlannedCardTag("progress-${item.id}"),
+                    openPlanTag = openPlanTag("progress-${item.id}"),
+                    showSectionLabel = plannedCount == 1,
+                    compact = plannedCount > 1,
+                    onStart = {
+                        if (starting || selected || resumeAvailable) {
+                            return@PlannedWorkoutCard
+                        }
+                        selected = true
+                        onContinueScheduled(item)
+                    },
+                    onOpenPlan = {
+                        if (selected) {
+                            return@PlannedWorkoutCard
+                        }
+                        selected = true
+                        onOpenPlan()
+                    }
+                )
+            }
+            if (plannedCount > 0 && templates.isNotEmpty()) {
+                Spacer(Modifier.height(AppDimens.sectionGap))
+                Text(
+                    text = stringResource(R.string.quick_start_other_section),
+                    style = AppTypeTokens.sectionKicker,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(START_PICKER_OTHER)
+                )
+                Spacer(Modifier.height(AppDimens.headerStackGap))
+            } else if (plannedCount == 0) {
+                TextButton(
+                    onClick = {
+                        if (selected) {
+                            return@TextButton
+                        }
+                        selected = true
+                        onOpenPlan()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = AppDimens.minTouch)
+                        .testTag(START_PICKER_PLAN)
+                ) {
+                    Text(
+                        text = stringResource(R.string.quick_start_open_plan),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (!hasPlans && plannedCount == 0 && !resumeAvailable) {
                 Text(
                     text = stringResource(R.string.workout_start_picker_empty),
                     style = AppTypeTokens.statSecondary,
@@ -478,6 +525,110 @@ private fun PickerTemplateRow(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun PlannedSectionLabel() {
+    Text(
+        text = stringResource(R.string.quick_start_today_section),
+        style = AppTypeTokens.sectionKicker,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag(START_PICKER_TODAY_SECTION)
+    )
+}
+
+@Composable
+private fun PlannedWorkoutCard(
+    name: String,
+    meta: String,
+    actionLabel: String,
+    enabled: Boolean,
+    actionTag: String,
+    cardTag: String,
+    openPlanTag: String,
+    showSectionLabel: Boolean,
+    compact: Boolean,
+    onStart: () -> Unit,
+    onOpenPlan: () -> Unit
+) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val muted = ink.copy(alpha = 0.72f)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainer, AppShapeTokens.surface)
+            .testTag(cardTag)
+            .padding(if (compact) AppDimens.itemGap else AppDimens.screenPadding)
+    ) {
+        if (showSectionLabel) {
+            Text(
+                text = stringResource(R.string.quick_start_today_section),
+                style = AppTypeTokens.sectionKicker,
+                color = muted,
+                modifier = Modifier.testTag(START_PICKER_TODAY_SECTION)
+            )
+            Spacer(Modifier.height(AppDimens.headerStackGap))
+        }
+        Text(
+            text = name,
+            style = AppTypeTokens.statValue,
+            color = ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(AppDimens.statSecondaryGap))
+        Text(
+            text = meta,
+            style = AppTypeTokens.statCaption,
+            color = muted,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(AppDimens.itemGap))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(
+                onClick = onOpenPlan,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = StrictBrand.actionContainer()
+                ),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = AppDimens.minTouch)
+                    .testTag(openPlanTag)
+            ) {
+                Text(
+                    text = stringResource(R.string.quick_start_open_plan),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Button(
+                onClick = onStart,
+                enabled = enabled,
+                shape = AppShapeTokens.button,
+                colors = StrictBrand.actionButtonColors(),
+                modifier = Modifier
+                    .padding(start = AppDimens.headerStackGap)
+                    .heightIn(min = AppDimens.minTouch)
+                    .widthIn(max = 168.dp)
+                    .testTag(actionTag)
+                    .semantics { contentDescription = "$actionLabel, $name" }
+            ) {
+                Text(
+                    text = actionLabel,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
     }
 }
 

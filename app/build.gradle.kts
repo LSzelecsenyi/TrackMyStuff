@@ -224,8 +224,8 @@ android {
         // versionCode must increase for every Play upload. Do not lower it.
         // 17 follows the highest code found on this machine: Gradle and the
         // local release AAB are both 16. Play Console was not queried.
-        versionCode = 19
-        versionName = "0.1.2"
+        versionCode = 20
+        versionName = "0.1.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -31,6 +31,8 @@ import app.mymusclemap.domain.exercise.MuscleGroup
 import app.mymusclemap.domain.exercise.ResistanceBasis
 import app.mymusclemap.domain.exercise.WeightInterpretation
 import app.mymusclemap.domain.workout.BodyWeightSource
+import app.mymusclemap.domain.workout.FinishWorkoutResult
+import app.mymusclemap.domain.workout.scheduledStartChoices
 import app.mymusclemap.domain.workout.PlannedLoadKind
 import app.mymusclemap.domain.workout.PlannedSetDraft
 import app.mymusclemap.domain.workout.QuickStartOccurrence
@@ -331,7 +333,7 @@ class WorkoutHubViewModelTest {
     }
 
     @Test
-    fun givenTodaySchedulesWhenPickerOpensThenTheySitAboveRemainingTemplates() = runTest {
+    fun givenTodaySchedulesWhenPickerOpensThenTheScheduledPlanStaysInTheOrdinaryList() = runTest {
         val exerciseId = saveExercise("Húzódzkodás")
         val push = saveTemplate("Push A", exerciseId)
         saveTemplate("Záró", exerciseId)
@@ -341,7 +343,7 @@ class WorkoutHubViewModelTest {
         val state = viewModel.uiState.first { it.pickerVisible && it.todayPlanned.size == 1 }
         assertEquals(listOf(scheduleId), state.todayPlanned.map { it.id })
         assertEquals(listOf("Push A"), state.todayPlanned.map { it.templateName })
-        assertEquals(listOf("Záró"), state.templates.map { it.template.name })
+        assertEquals(listOf("Push A", "Záró"), state.templates.map { it.template.name })
         assertTrue(state.todayInProgress.isEmpty())
     }
 
@@ -744,6 +746,334 @@ class WorkoutHubViewModelTest {
         )
         assertEquals(8L, viewModel.uiState.first { it.startedSessionId != null }.startedSessionId)
         assertNull(viewModel.uiState.value.lockedFeature)
+    }
+
+    @Test
+    fun anUnmatchedTemplateStartsWithoutAChooser() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val other = saveTemplate("Other", exerciseId)
+        saveTemplate("Push Day", exerciseId)
+        weekly("Morning", other, "Other")
+        val viewModel = planningHub()
+        viewModel.onPrimaryWorkoutAction()
+        val item = viewModel.uiState.first { it.pickerVisible }.templates.single { it.template.id != other }
+        viewModel.chooseTemplate(item)
+        val started = viewModel.uiState.first { it.startedSessionId != null }
+        assertNull(started.scheduledPrompt)
+        assertNull(sessions().getAggregate(started.startedSessionId!!)!!.session.scheduledWorkoutId)
+    }
+
+    @Test
+    fun oneVirtualMatchWaitsForAnExplicitChoiceAndThenLinksThatOccurrence() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Pull", exerciseId)
+        val (activation, slot) = weekly("Strength", templateId, "Pull")
+        val viewModel = planningHub()
+        val item = viewModel.uiState.first { it.quickStarts.size == 1 }.templates.single()
+        viewModel.requestStart(item)
+        val prompt = viewModel.uiState.first { it.scheduledPrompt != null }.scheduledPrompt!!
+        assertEquals(templateId, prompt.templateId)
+        assertNull(prompt.matches.single().materializedId)
+        assertEquals(0, storedRows())
+        assertNull(viewModel.uiState.value.startedSessionId)
+        viewModel.confirmScheduledStart(prompt.matches.single())
+        val started = viewModel.uiState.first { it.startedSessionId != null }.startedSessionId!!
+        val stored = database.scheduledWorkoutDao().findRecurring(activation, slot, today.toString())!!
+        assertEquals(stored.id, sessions().getAggregate(started)!!.session.scheduledWorkoutId)
+        assertEquals(1, storedRows())
+        assertNull(viewModel.uiState.value.scheduledPrompt)
+    }
+
+    @Test
+    fun oneMaterializedRecurringMatchLinksTheExistingRow() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Pull", exerciseId)
+        val (activation, slot) = weekly("Strength", templateId, "Pull")
+        val prepared = edits().prepareRecurringStart(
+            app.mymusclemap.domain.schedule.RecurringOccurrenceTarget(activation, slot, today)
+        ) as app.mymusclemap.domain.schedule.OccurrenceEditResult.Saved
+        val viewModel = planningHub()
+        viewModel.uiState.first { state ->
+            state.quickStarts.any { it.materializedId == prepared.id }
+        }
+        val item = templates.observeActive().first().single()
+        viewModel.requestStart(item)
+        val prompt = viewModel.uiState.first { it.scheduledPrompt != null }.scheduledPrompt!!
+        viewModel.confirmScheduledStart(prompt.matches.single())
+        val started = viewModel.uiState.first { it.startedSessionId != null }.startedSessionId!!
+        assertEquals(prepared.id, sessions().getAggregate(started)!!.session.scheduledWorkoutId)
+        assertEquals(1, storedRows())
+    }
+
+    @Test
+    fun oneManualMatchLinksThatScheduledWorkout() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Push Day", exerciseId)
+        val scheduledId = (scheduled().schedule(templateId, today) as ScheduleWorkoutResult.Scheduled).id
+        val viewModel = planningHub()
+        viewModel.uiState.first { it.quickStarts.size == 1 }
+        val item = templates.observeActive().first().single()
+        viewModel.onPrimaryWorkoutAction()
+        viewModel.chooseTemplate(item)
+        val prompt = viewModel.uiState.first { it.scheduledPrompt != null }.scheduledPrompt!!
+        assertTrue(prompt.matches.single().manual)
+        viewModel.confirmScheduledStart(prompt.matches.single())
+        val started = viewModel.uiState.first { it.startedSessionId != null }.startedSessionId!!
+        assertEquals(scheduledId, sessions().getAggregate(started)!!.session.scheduledWorkoutId)
+    }
+
+    @Test
+    fun twoMatchesStayIndependentAndAnExtraStartFulfillsNeither() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Push Day", exerciseId)
+        weekly("Morning", templateId, "Push Day")
+        weekly("Evening", templateId, "Push Day")
+        val viewModel = planningHub()
+        val item = viewModel.uiState.first { it.quickStarts.size == 2 }.templates.single()
+        viewModel.requestStart(item)
+        val prompt = viewModel.uiState.first { it.scheduledPrompt!!.matches.size == 2 }.scheduledPrompt!!
+        assertEquals(2, prompt.matches.map { it.key }.distinct().size)
+        viewModel.confirmExtraWorkout()
+        val extra = viewModel.uiState.first { it.startedSessionId != null }.startedSessionId!!
+        assertNull(sessions().getAggregate(extra)!!.session.scheduledWorkoutId)
+        assertEquals(0, storedRows())
+        assertEquals(2, viewModel.uiState.first { it.scheduledPrompt == null }.quickStarts.size)
+        assertTrue(sessions().abandon(extra) is app.mymusclemap.domain.workout.AbandonWorkoutResult.Abandoned)
+        viewModel.consumeStartedSession()
+        viewModel.uiState.first { it.activeSession == null }
+        viewModel.requestStart(item)
+        val again = viewModel.uiState.first { it.scheduledPrompt != null }.scheduledPrompt!!
+        val chosen = again.matches.first()
+        val other = again.matches.last()
+        viewModel.confirmScheduledStart(chosen)
+        viewModel.confirmScheduledStart(chosen)
+        val started = viewModel.uiState.first { it.startedSessionId != null }.startedSessionId!!
+        assertEquals(1, sessions().observeInProgress().first()?.let { 1 } ?: 0)
+        val linked = sessions().getAggregate(started)!!.session.scheduledWorkoutId
+        assertNotNull(linked)
+        assertEquals(FinishWorkoutResult.Finished, sessions().finish(started, skipRemaining = true))
+        val remaining = viewModel.uiState.first { state ->
+            scheduledStartChoices(state.quickStarts, templateId).size == 1
+        }
+        assertEquals(other.key, scheduledStartChoices(remaining.quickStarts, templateId).single().key)
+        assertTrue(scheduledStartChoices(remaining.quickStarts, templateId).none { it.key == chosen.key })
+    }
+
+    @Test
+    fun dismissingTheChooserWritesNothing() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Pull", exerciseId)
+        weekly("Strength", templateId, "Pull")
+        val viewModel = planningHub()
+        val item = viewModel.uiState.first { it.quickStarts.size == 1 }.templates.single()
+        viewModel.requestStart(item)
+        viewModel.uiState.first { it.scheduledPrompt != null }
+        viewModel.dismissScheduledStart()
+        val state = viewModel.uiState.first { it.scheduledPrompt == null }
+        assertNull(state.startedSessionId)
+        assertEquals(0, storedRows())
+        assertNull(sessions().observeInProgress().first())
+    }
+
+    @Test
+    fun anActiveSessionIsNotReplacedByTheChooser() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val scheduledTemplate = saveTemplate("Push Day", exerciseId)
+        val other = saveTemplate("Other", exerciseId)
+        weekly("Morning", scheduledTemplate, "Push Day")
+        val viewModel = planningHub()
+        val plans = templates.observeActive().first()
+        viewModel.uiState.first { it.quickStarts.size == 1 }
+        viewModel.requestStart(plans.single { it.template.id == other })
+        val started = viewModel.uiState.first { it.startedSessionId != null }.startedSessionId!!
+        viewModel.uiState.first { it.activeSession?.session?.id == started }
+        viewModel.consumeStartedSession()
+        viewModel.requestStart(plans.single { it.template.id == scheduledTemplate })
+        val blocked = viewModel.uiState.first { it.message == WorkoutHubMessage.AlreadyActive }
+        assertNull(blocked.scheduledPrompt)
+        assertEquals(started, sessions().observeInProgress().first()!!.session.id)
+    }
+
+    @Test
+    fun aStaleScheduledChoiceFailsWithoutStartingAnExtraWorkout() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Push Day", exerciseId)
+        val scheduledId = (scheduled().schedule(templateId, today) as ScheduleWorkoutResult.Scheduled).id
+        val failing = object : app.mymusclemap.data.repository.ScheduleOccurrenceEdits by
+            app.mymusclemap.data.repository.IdleScheduleOccurrenceEdits {
+            override suspend fun prepareManualStart(id: Long) =
+                app.mymusclemap.domain.schedule.OccurrenceEditResult.NotFound
+        }
+        val viewModel = planningHub(occurrenceEdits = failing)
+        viewModel.uiState.first { state ->
+            state.quickStarts.any { it.materializedId == scheduledId }
+        }
+        val item = templates.observeActive().first().single()
+        viewModel.requestStart(item)
+        val match = viewModel.uiState.first { it.scheduledPrompt != null }.scheduledPrompt!!.matches.single()
+        viewModel.confirmScheduledStart(match)
+        val failed = viewModel.uiState.first { it.message == WorkoutHubMessage.Stale }
+        assertNull(failed.startedSessionId)
+        assertNull(failed.scheduledPrompt)
+        assertEquals(false, failed.pickerVisible)
+        assertNull(sessions().observeInProgress().first())
+        assertEquals(scheduledId, viewModel.uiState.value.quickStarts.single().materializedId)
+    }
+
+    @Test
+    fun missingEntitlementExplainsTheFailureAndDoesNotStartAnExtraWorkout() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Push Day", exerciseId)
+        val scheduledId = (scheduled().schedule(templateId, today) as ScheduleWorkoutResult.Scheduled).id
+        val failing = object : app.mymusclemap.data.repository.ScheduleOccurrenceEdits by
+            app.mymusclemap.data.repository.IdleScheduleOccurrenceEdits {
+            override suspend fun prepareManualStart(id: Long) =
+                app.mymusclemap.domain.schedule.OccurrenceEditResult.ReadOnly
+        }
+        val viewModel = planningHub(occurrenceEdits = failing)
+        viewModel.uiState.first { state ->
+            state.quickStarts.any { it.materializedId == scheduledId }
+        }
+        viewModel.requestStart(templates.observeActive().first().single())
+        val match = viewModel.uiState.first { it.scheduledPrompt != null }.scheduledPrompt!!.matches.single()
+        viewModel.confirmScheduledStart(match)
+        val failed = viewModel.uiState.first { it.message == WorkoutHubMessage.Entitlement }
+        assertNull(failed.startedSessionId)
+        assertEquals(false, failed.pickerVisible)
+        assertNull(sessions().observeInProgress().first())
+    }
+
+    @Test
+    fun aClosedActivationExplainsTheFailure() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Push Day", exerciseId)
+        weekly("Strength", templateId, "Push Day")
+        val failing = object : app.mymusclemap.data.repository.ScheduleOccurrenceEdits by
+            app.mymusclemap.data.repository.IdleScheduleOccurrenceEdits {
+            override suspend fun prepareRecurringStart(
+                target: app.mymusclemap.domain.schedule.RecurringOccurrenceTarget
+            ) = app.mymusclemap.domain.schedule.OccurrenceEditResult.ClosedActivation
+        }
+        val viewModel = planningHub(occurrenceEdits = failing)
+        val item = viewModel.uiState.first { it.quickStarts.size == 1 }.templates.single()
+        viewModel.requestStart(item)
+        val match = viewModel.uiState.first { it.scheduledPrompt != null }.scheduledPrompt!!.matches.single()
+        viewModel.confirmScheduledStart(match)
+        val failed = viewModel.uiState.first { it.message == WorkoutHubMessage.Closed }
+        assertNull(failed.startedSessionId)
+        assertEquals(false, failed.pickerVisible)
+        assertNull(sessions().observeInProgress().first())
+    }
+
+    @Test
+    fun directScheduledStartDoesNotOpenTheChooser() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Push Day", exerciseId)
+        val scheduledId = (scheduled().schedule(templateId, today) as ScheduleWorkoutResult.Scheduled).id
+        val viewModel = planningHub()
+        viewModel.onPrimaryWorkoutAction()
+        val planned = viewModel.uiState.first { it.quickStarts.size == 1 }.quickStarts.single()
+        assertNull(viewModel.uiState.value.scheduledPrompt)
+        viewModel.startQuick(planned)
+        val started = viewModel.uiState.first { it.startedSessionId != null }
+        assertNull(started.scheduledPrompt)
+        assertEquals(scheduledId, sessions().getAggregate(started.startedSessionId!!)!!.session.scheduledWorkoutId)
+    }
+
+    @Test
+    fun libraryAndCentralStartShareTheSameMatch() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Push Day", exerciseId)
+        weekly("Morning", templateId, "Push Day")
+        val viewModel = planningHub()
+        val item = viewModel.uiState.first { it.quickStarts.size == 1 }.templates.single()
+        viewModel.requestStart(item)
+        val fromLibrary = viewModel.uiState.first { it.scheduledPrompt != null }.scheduledPrompt!!.matches.single().key
+        viewModel.dismissScheduledStart()
+        viewModel.onPrimaryWorkoutAction()
+        viewModel.chooseTemplate(item)
+        val fromWorkout = viewModel.uiState.first { it.scheduledPrompt != null }.scheduledPrompt!!.matches.single().key
+        assertEquals(fromLibrary, fromWorkout)
+        assertNull(viewModel.uiState.value.startedSessionId)
+    }
+
+    @Test
+    fun expiredProDoesNotOfferTheScheduledChoice() = runTest {
+        val exerciseId = saveExercise("Húzódzkodás")
+        val templateId = saveTemplate("Pull Day", exerciseId)
+        (scheduled().schedule(templateId, today) as ScheduleWorkoutResult.Scheduled)
+        val viewModel = planningHub(entitlements = SelectiveFeatureEntitlements(emptySet()))
+        viewModel.onPrimaryWorkoutAction()
+        val state = viewModel.uiState.first { it.pickerVisible && it.templates.any { item -> item.template.id == templateId } }
+        assertTrue(state.quickStarts.isEmpty())
+        viewModel.chooseTemplate(state.templates.single())
+        val started = viewModel.uiState.first { it.startedSessionId != null }
+        assertNull(started.scheduledPrompt)
+        assertNull(started.lockedFeature)
+        assertNull(sessions().getAggregate(started.startedSessionId!!)!!.session.scheduledWorkoutId)
+    }
+
+    private fun planningHub(
+        entitlements: FeatureEntitlements = OpenFeatureEntitlements,
+        occurrenceEdits: app.mymusclemap.data.repository.ScheduleOccurrenceEdits = edits()
+    ): WorkoutHubViewModel {
+        return hubViewModel(
+            entitlements = entitlements,
+            scheduling = app.mymusclemap.data.repository.SchedulingRepository(database.schedulingDao()),
+            occurrenceEdits = occurrenceEdits
+        )
+    }
+
+    private fun edits(): app.mymusclemap.data.repository.ScheduleOccurrenceRepository {
+        val clock = Clock.fixed(today.atTime(12, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC)
+        return app.mymusclemap.data.repository.ScheduleOccurrenceRepository(
+            database,
+            clock,
+            FixedDateProvider(today),
+            OpenFeatureEntitlements
+        )
+    }
+
+    private suspend fun weekly(name: String, templateId: Long, templateName: String): Pair<Long, Long> {
+        val clock = Clock.fixed(today.atTime(12, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC)
+        val scheduleId = (
+            app.mymusclemap.data.repository.ScheduleCatalogRepository(database, clock).create(name)
+                as app.mymusclemap.domain.schedule.ScheduleMutation.Saved
+            ).id
+        val revision = database.schedulingDao().insertRevision(
+            app.mymusclemap.data.local.WorkoutScheduleRevisionEntity(
+                scheduleId = scheduleId,
+                effectiveFrom = today.toString(),
+                cycleMode = "WEEKLY",
+                cycleLengthDays = 7
+            )
+        )
+        val slot = database.schedulingDao().insertSlot(
+            app.mymusclemap.data.local.WorkoutScheduleSlotEntity(scheduleId = scheduleId, createdAt = 1)
+        )
+        database.schedulingDao().insertPlacement(
+            app.mymusclemap.data.local.WorkoutSchedulePlacementEntity(
+                revisionId = revision,
+                slotId = slot,
+                dayIndex = today.dayOfWeek.value - 1,
+                position = 0,
+                templateId = templateId,
+                templateName = templateName
+            )
+        )
+        val activation = (
+            app.mymusclemap.data.repository.ScheduleActivationRepository(
+                database,
+                clock,
+                FixedDateProvider(today),
+                OpenFeatureEntitlements
+            ).activate(scheduleId, today, null) as app.mymusclemap.data.repository.ActivationResult.Activated
+            ).id
+        return activation to slot
+    }
+
+    private suspend fun storedRows(): Int {
+        return database.schedulingDao().observeTouching("2000-01-01", "2099-12-31").first().size
     }
 
     private fun hubViewModel(

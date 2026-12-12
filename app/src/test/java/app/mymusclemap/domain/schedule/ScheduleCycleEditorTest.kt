@@ -147,6 +147,41 @@ class ScheduleCycleEditorTest {
     }
 
     @Test
+    fun inactiveEditAfterActivationIsEffectiveTodayAndDropsAPendingTomorrowRevision() {
+        val draft = CycleDrafts.emptyWeekly()
+        val history = StoredCycleRevision(3, monday, ScheduleCycleMode.WEEKLY, 7)
+        val fresh = CycleDrafts.planSave(thursday, null, 1, listOf(history), draft) as CycleSavePlan.Write
+        assertNull(fresh.revisionId)
+        assertEquals(thursday, fresh.effectiveFrom)
+        assertFalse(fresh.discardLater)
+        val pending = StoredCycleRevision(8, thursday.plusDays(1), ScheduleCycleMode.WEEKLY, 7)
+        val folded = CycleDrafts.planSave(
+            thursday,
+            null,
+            1,
+            listOf(history, pending),
+            draft
+        ) as CycleSavePlan.Write
+        assertEquals(8L, folded.revisionId)
+        assertEquals(thursday, folded.effectiveFrom)
+        assertTrue(folded.discardLater)
+        val todayRevision = StoredCycleRevision(4, thursday, ScheduleCycleMode.WEEKLY, 7)
+        val replaced = CycleDrafts.planSave(
+            thursday,
+            null,
+            1,
+            listOf(history, todayRevision, pending),
+            draft
+        ) as CycleSavePlan.Write
+        assertEquals(4L, replaced.revisionId)
+        assertNull(replaced.effectiveFrom)
+        assertTrue(replaced.discardLater)
+        val again = CycleDrafts.planSave(thursday, null, 1, listOf(history, todayRevision), draft) as CycleSavePlan.Write
+        assertEquals(4L, again.revisionId)
+        assertFalse(again.discardLater)
+    }
+
+    @Test
     fun activeGeometryChangeIsBlockedAndHistoryStaysOutOfThePlan() {
         val open = OpenCycleGeometry(ScheduleCycleMode.WEEKLY, 7)
         val history = StoredCycleRevision(3, monday, ScheduleCycleMode.WEEKLY, 7)

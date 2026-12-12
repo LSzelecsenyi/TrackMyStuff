@@ -187,12 +187,31 @@ fun DayDetailsSheet(
                         }
                     }
                 }
-                if (state.planLabels.isNotEmpty()) {
+                if (state.planLabels.isNotEmpty() || state.scheduledWorkouts.isNotEmpty()) {
                     Spacer(Modifier.height(AppDimens.itemGap))
                     DaySheetSectionHeading(
                         title = stringResource(R.string.day_sheet_plan_heading),
-                        count = state.planLabels.size
+                        count = state.planLabels.size + state.scheduledWorkouts.size
                     )
+                    state.scheduledWorkouts.forEachIndexed { index, item ->
+                        ScheduledOverviewRow(
+                            item = item,
+                            today = today,
+                            enabled = !busy && !actionLocked,
+                            onStart = {
+                                if (actionLocked || busy) return@ScheduledOverviewRow
+                                actionLocked = true
+                                onStartScheduled(item.id)
+                            },
+                            onContinue = { onContinueScheduled(item.id) },
+                            onOpenJournal = { onOpenScheduledJournal(item.id) },
+                            onReschedule = { onReschedule(item) },
+                            onUnschedule = { onUnschedule(item) }
+                        )
+                        if (index != state.scheduledWorkouts.lastIndex || state.planLabels.isNotEmpty()) {
+                            DaySheetDivider()
+                        }
+                    }
                     state.planLabels.forEachIndexed { index, name ->
                         Text(
                             text = name,
@@ -215,32 +234,6 @@ fun DayDetailsSheet(
                                 .testTag(DAY_SHEET_OPEN_PLAN)
                         ) {
                             Text(stringResource(R.string.day_sheet_open_plan))
-                        }
-                    }
-                }
-                if (state.scheduledWorkouts.isNotEmpty()) {
-                    Spacer(Modifier.height(AppDimens.itemGap))
-                    DaySheetSectionHeading(
-                        title = stringResource(R.string.day_sheet_scheduled_heading),
-                        count = state.scheduledWorkouts.size
-                    )
-                    state.scheduledWorkouts.forEachIndexed { index, item ->
-                        ScheduledOverviewRow(
-                            item = item,
-                            today = today,
-                            enabled = !busy && !actionLocked,
-                            onStart = {
-                                if (actionLocked || busy) return@ScheduledOverviewRow
-                                actionLocked = true
-                                onStartScheduled(item.id)
-                            },
-                            onContinue = { onContinueScheduled(item.id) },
-                            onOpenJournal = { onOpenScheduledJournal(item.id) },
-                            onReschedule = { onReschedule(item) },
-                            onUnschedule = { onUnschedule(item) }
-                        )
-                        if (index != state.scheduledWorkouts.lastIndex) {
-                            DaySheetDivider()
                         }
                     }
                 }

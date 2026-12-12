@@ -1,11 +1,13 @@
 package app.mymusclemap.ui.plan
 
 import app.mymusclemap.MainDispatcherRule
+import app.mymusclemap.data.repository.CycleTemplateOption
 import app.mymusclemap.data.repository.CycleEditorDocument
 import app.mymusclemap.data.repository.CycleEditorLoad
 import app.mymusclemap.data.repository.CycleEditorSave
 import app.mymusclemap.data.repository.ScheduleCycleStore
 import app.mymusclemap.domain.entitlement.AppFeature
+import app.mymusclemap.domain.entitlement.FeatureEntitlements
 import app.mymusclemap.domain.entitlement.SelectiveFeatureEntitlements
 import app.mymusclemap.domain.schedule.CycleDraft
 import app.mymusclemap.domain.schedule.CycleDrafts
@@ -57,9 +59,62 @@ class ScheduleCycleEditorViewModelTest {
         assertEquals(ScheduleCycleMode.WEEKLY, store.modes.single())
     }
 
-    private class FakeCycles(private val active: Boolean = false) : ScheduleCycleStore {
+    @Test
+    fun activeCycleSaveWaitsForConfirmationAndCancelKeepsTheDraft() = runTest {
+        val store = FakeCycles(active = true, templates = listOf(CycleTemplateOption(2, "Pull")))
+        val viewModel = ScheduleCycleEditorViewModel(
+            scheduleId = 1,
+            store = store,
+            entitlements = SelectiveFeatureEntitlements(setOf(AppFeature.AdvancedPlanning))
+        )
+        viewModel.startAdd(5)
+        viewModel.pickTemplate(2)
+        viewModel.save()
+        assertTrue(store.saved.isEmpty())
+        assertTrue(viewModel.uiState.value.confirmActiveUpdate)
+        assertEquals(listOf("Pull"), viewModel.uiState.value.draft.onDay(5).map { it.templateName })
+        viewModel.dismissActiveUpdate()
+        assertFalse(viewModel.uiState.value.confirmActiveUpdate)
+        assertEquals(listOf("Pull"), viewModel.uiState.value.draft.onDay(5).map { it.templateName })
+        assertTrue(viewModel.uiState.value.dirty)
+        viewModel.save()
+        viewModel.confirmActiveUpdate()
+        assertEquals(listOf("Push"), store.saved)
+        assertEquals(5, store.drafts.single().onDay(5).single().dayIndex)
+        assertFalse(viewModel.uiState.value.dirty)
+    }
+
+    @Test
+    fun losingProDuringConfirmationRejectsTheUpdateAndKeepsTheDraft() = runTest {
+        val access = MutableAccess(true)
+        val store = FakeCycles(active = true, templates = listOf(CycleTemplateOption(2, "Pull")))
+        val viewModel = ScheduleCycleEditorViewModel(
+            scheduleId = 1,
+            store = store,
+            entitlements = access
+        )
+        viewModel.startAdd(5)
+        viewModel.pickTemplate(2)
+        viewModel.save()
+        access.allowed = false
+        viewModel.confirmActiveUpdate()
+        assertTrue(store.saved.isEmpty())
+        assertFalse(viewModel.uiState.value.confirmActiveUpdate)
+        assertEquals(CycleEditorMessage.ReadOnly, viewModel.uiState.value.message)
+        assertEquals(listOf("Pull"), viewModel.uiState.value.draft.onDay(5).map { it.templateName })
+    }
+
+    private class MutableAccess(var allowed: Boolean) : FeatureEntitlements {
+        override fun hasAccess(feature: AppFeature): Boolean = allowed
+    }
+
+    private class FakeCycles(
+        private val active: Boolean = false,
+        private val templates: List<CycleTemplateOption> = emptyList()
+    ) : ScheduleCycleStore {
         val saved = mutableListOf<String>()
         val modes = mutableListOf<ScheduleCycleMode>()
+        val drafts = mutableListOf<CycleDraft>()
 
         override suspend fun load(scheduleId: Long): CycleEditorLoad {
             return CycleEditorLoad.Ready(
@@ -70,7 +125,7 @@ class ScheduleCycleEditorViewModelTest {
                     activationCount = if (active) 1 else 0,
                     openGeometry = null,
                     draft = CycleDrafts.emptyWeekly(),
-                    templates = emptyList()
+                    templates = templates
                 )
             )
         }
@@ -78,6 +133,7 @@ class ScheduleCycleEditorViewModelTest {
         override suspend fun save(scheduleId: Long, rawName: String, draft: CycleDraft): CycleEditorSave {
             saved += rawName
             modes += draft.mode
+            drafts += draft
             return CycleEditorSave.Saved
         }
     }

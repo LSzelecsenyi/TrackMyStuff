@@ -275,7 +275,22 @@ class ScheduleCycleEditorScreenTest {
         }
     }
 
-    private fun show(harness: Harness, canManage: Boolean = true) {
+    @Test
+    fun activeUpdateConfirmationCanBeDismissedWithoutSaving() {
+        val harness = Harness(CycleDrafts.emptyWeekly())
+        show(harness, confirmActiveUpdate = true)
+        composeRule.onNodeWithText(testString(R.string.schedule_editor_active_update_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.schedule_editor_active_update_message)).assertIsDisplayed()
+        composeRule.onNodeWithTag(SCHEDULE_EDITOR_ACTIVE_KEEP).performClick()
+        assertTrue(harness.keptEditing)
+        assertFalse(harness.confirmedUpdate)
+    }
+
+    private fun show(
+        harness: Harness,
+        canManage: Boolean = true,
+        confirmActiveUpdate: Boolean = false
+    ) {
         composeRule.setContent {
             WeightTrackerThemeForPreview {
                 ScheduleCycleEditorScreen(
@@ -285,7 +300,8 @@ class ScheduleCycleEditorScreenTest {
                         name = "Morning plan",
                         draft = harness.draft,
                         dirty = true,
-                        showingWeekB = harness.weekB
+                        showingWeekB = harness.weekB,
+                        confirmActiveUpdate = confirmActiveUpdate
                     ),
                     onNameChange = {},
                     onMode = {},
@@ -318,6 +334,8 @@ class ScheduleCycleEditorScreenTest {
                     onDismissTruncate = {},
                     onConfirmWeekReplace = {},
                     onDismissWeekReplace = {},
+                    onConfirmActiveUpdate = { harness.confirmedUpdate = true },
+                    onDismissActiveUpdate = { harness.keptEditing = true },
                     onDismissGeometry = {},
                     onMessageConsumed = {}
                 )
@@ -330,6 +348,8 @@ class ScheduleCycleEditorScreenTest {
         var weekB by mutableStateOf(false)
         var replaced: Long? = null
         var backed = false
+        var keptEditing = false
+        var confirmedUpdate = false
     }
 
     private fun weekly(vararg slots: CycleSlot): CycleDraft {

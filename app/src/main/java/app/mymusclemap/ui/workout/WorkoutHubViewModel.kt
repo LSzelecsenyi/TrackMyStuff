@@ -24,6 +24,7 @@ import app.mymusclemap.domain.schedule.ScheduleQueryPurpose
 import app.mymusclemap.domain.schedule.SchedulingAccess
 import app.mymusclemap.domain.workout.QuickStartOccurrence
 import app.mymusclemap.domain.workout.StartWorkoutGrouping
+import app.mymusclemap.domain.workout.scheduledStartChoices
 import app.mymusclemap.domain.workout.toQuickStartOrNull
 import app.mymusclemap.domain.workout.ActiveSessionSummary
 import app.mymusclemap.domain.workout.ScheduledWorkout
@@ -60,7 +61,8 @@ data class WorkoutHubUiState(
     val startedSessionId: Long? = null,
     val recentCompleted: WorkoutSessionSummary? = null,
     val pickerVisible: Boolean = false,
-    val lockedFeature: AppFeature? = null
+    val lockedFeature: AppFeature? = null,
+    val scheduledPrompt: ScheduledStartPrompt? = null
 ) {
     val isEmpty: Boolean
         get() = !loading &&
@@ -78,7 +80,17 @@ sealed interface WorkoutHubMessage {
     data object WorkoutFinished : WorkoutHubMessage
     data object WorkoutAbandoned : WorkoutHubMessage
     data object Unavailable : WorkoutHubMessage
+    data object Entitlement : WorkoutHubMessage
+    data object Closed : WorkoutHubMessage
+    data object Stale : WorkoutHubMessage
+    data object Suspended : WorkoutHubMessage
 }
+
+data class ScheduledStartPrompt(
+    val templateId: Long,
+    val templateName: String,
+    val matches: List<QuickStartOccurrence>
+)
 
 sealed interface WorkoutPrimaryAction {
     data class Resume(val sessionId: Long) : WorkoutPrimaryAction
@@ -103,6 +115,7 @@ class WorkoutHubViewModel(
     private val startedSessionId = MutableStateFlow<Long?>(null)
     private val pickerOpen = MutableStateFlow(false)
     private val lockedFeature = MutableStateFlow<AppFeature?>(null)
+    private val scheduledPrompt = MutableStateFlow<ScheduledStartPrompt?>(null)
     private var inProgressWhenPickerOpened: Long? = null
 
     private data class Counts(
@@ -117,7 +130,8 @@ class WorkoutHubViewModel(
         val started: Long?,
         val isStarting: Boolean,
         val pickerVisible: Boolean,
-        val lockedFeature: AppFeature?
+        val lockedFeature: AppFeature?,
+        val scheduledPrompt: ScheduledStartPrompt?
     )
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -134,9 +148,22 @@ class WorkoutHubViewModel(
             templates to decision
         },
         sessionRepository.observeInProgress(),
-        combine(message, startedSessionId, starting, pickerOpen, lockedFeature) {
-            currentMessage, started, isStarting, pickerVisible, locked ->
-            StartExtras(currentMessage, started, isStarting, pickerVisible, locked)
+        combine(
+            combine(message, startedSessionId, starting) { currentMessage, started, isStarting ->
+                Triple(currentMessage, started, isStarting)
+            },
+            combine(pickerOpen, lockedFeature, scheduledPrompt) { pickerVisible, locked, prompt ->
+                Triple(pickerVisible, locked, prompt)
+            }
+        ) { core, chrome ->
+            StartExtras(
+                core.first,
+                core.second,
+                core.third,
+                chrome.first,
+                chrome.second,
+                chrome.third
+            )
         },
         combine(
             sessionRepository.observeLatestCompleted(),
@@ -181,7 +208,8 @@ class WorkoutHubViewModel(
             startedSessionId = extras.started,
             recentCompleted = recent,
             pickerVisible = extras.pickerVisible,
-            lockedFeature = extras.lockedFeature
+            lockedFeature = extras.lockedFeature,
+            scheduledPrompt = extras.scheduledPrompt
         )
     }.stateIn(
         scope = viewModelScope,
@@ -193,8 +221,11 @@ class WorkoutHubViewModel(
         viewModelScope.launch {
             sessionRepository.observeInProgress().collect { summary ->
                 val id = summary?.session?.id
-                if (pickerOpen.value && inProgressWhenPickerOpened == null && id != null) {
+                if (id != null && pickerOpen.value && inProgressWhenPickerOpened == null) {
                     pickerOpen.value = false
+                }
+                if (id != null && scheduledPrompt.value != null && !starting.value) {
+                    scheduledPrompt.value = null
                 }
             }
         }
@@ -249,15 +280,10 @@ class WorkoutHubViewModel(
     }
 
     fun chooseTemplate(item: TemplateListItem) {
-        if (uiState.value.activeSession != null) {
-            pickerOpen.value = false
-            message.value = WorkoutHubMessage.AlreadyActive
-            return
-        }
         if (!pickerOpen.value) {
             return
         }
-        requestStart(item.template.id, scheduledWorkoutId = null)
+        offerScheduledMatch(item)
     }
 
     fun startScheduled(item: ScheduledWorkout) {
@@ -296,6 +322,102 @@ class WorkoutHubViewModel(
         if (denyScheduledStart()) {
             return
         }
+        launchPreparedStart(item, fromChooser = false)
+    }
+
+    fun continueScheduled(item: ScheduledWorkout) {
+        val sessionId = item.sessionId ?: return
+        pickerOpen.value = false
+        startedSessionId.value = sessionId
+    }
+
+    fun requestStart(item: TemplateListItem) {
+        offerScheduledMatch(item)
+    }
+
+    fun confirmScheduledStart(item: QuickStartOccurrence) {
+        val prompt = scheduledPrompt.value ?: return
+        if (item.templateId != prompt.templateId || prompt.matches.none { it.key == item.key }) {
+            return
+        }
+        if (starting.value || preparingStart.value) {
+            return
+        }
+        if (uiState.value.activeSession != null) {
+            scheduledPrompt.value = null
+            pickerOpen.value = false
+            message.value = WorkoutHubMessage.AlreadyActive
+            return
+        }
+        val stillStartable = scheduledStartChoices(uiState.value.quickStarts, prompt.templateId)
+            .any { it.key == item.key }
+        if (!WorkoutPlanAccess.canSchedule(entitlements)) {
+            scheduledPrompt.value = null
+            rejectScheduled(WorkoutHubMessage.Entitlement)
+            return
+        }
+        if (!stillStartable) {
+            scheduledPrompt.value = null
+            rejectScheduled(WorkoutHubMessage.Stale)
+            return
+        }
+        scheduledPrompt.value = null
+        launchPreparedStart(item, fromChooser = true)
+    }
+
+    fun confirmExtraWorkout() {
+        val prompt = scheduledPrompt.value ?: return
+        if (starting.value || preparingStart.value) {
+            return
+        }
+        if (uiState.value.activeSession != null) {
+            scheduledPrompt.value = null
+            pickerOpen.value = false
+            message.value = WorkoutHubMessage.AlreadyActive
+            return
+        }
+        val templateId = prompt.templateId
+        scheduledPrompt.value = null
+        requestStart(templateId, scheduledWorkoutId = null)
+    }
+
+    fun dismissScheduledStart() {
+        if (starting.value || preparingStart.value) {
+            return
+        }
+        scheduledPrompt.value = null
+    }
+
+    private fun offerScheduledMatch(item: TemplateListItem) {
+        if (uiState.value.activeSession != null) {
+            pickerOpen.value = false
+            scheduledPrompt.value = null
+            message.value = WorkoutHubMessage.AlreadyActive
+            return
+        }
+        if (starting.value || preparingStart.value || scheduledPrompt.value != null) {
+            return
+        }
+        val matches = if (WorkoutPlanAccess.canSchedule(entitlements)) {
+            scheduledStartChoices(uiState.value.quickStarts, item.template.id)
+        } else {
+            emptyList()
+        }
+        if (matches.isEmpty()) {
+            requestStart(item.template.id, scheduledWorkoutId = null)
+        } else {
+            scheduledPrompt.value = ScheduledStartPrompt(
+                templateId = item.template.id,
+                templateName = item.template.name,
+                matches = matches
+            )
+        }
+    }
+
+    private fun launchPreparedStart(item: QuickStartOccurrence, fromChooser: Boolean) {
+        if (starting.value || preparingStart.value) {
+            return
+        }
         preparingStart.value = true
         starting.value = true
         viewModelScope.launch {
@@ -306,12 +428,20 @@ class WorkoutHubViewModel(
                     return@launch
                 }
                 val prepared = if (item.manual) {
-                    val id = item.materializedId ?: return@launch
+                    val id = item.materializedId
+                    if (id == null) {
+                        rejectScheduled(WorkoutHubMessage.Stale)
+                        return@launch
+                    }
                     occurrenceEdits.prepareManualStart(id)
                 } else {
-                    val activationId = item.activationId ?: return@launch
-                    val slotId = item.slotId ?: return@launch
-                    val nominalDate = item.nominalDate ?: return@launch
+                    val activationId = item.activationId
+                    val slotId = item.slotId
+                    val nominalDate = item.nominalDate
+                    if (activationId == null || slotId == null || nominalDate == null) {
+                        rejectScheduled(WorkoutHubMessage.Stale)
+                        return@launch
+                    }
                     occurrenceEdits.prepareRecurringStart(
                         RecurringOccurrenceTarget(activationId, slotId, nominalDate)
                     )
@@ -319,36 +449,34 @@ class WorkoutHubViewModel(
                 when (prepared) {
                     is OccurrenceEditResult.Saved -> requestStartBody(item.templateId, prepared.id)
                     OccurrenceEditResult.ReadOnly -> {
-                        if (WorkoutPlanAccess.canSchedule(entitlements)) {
-                            message.value = WorkoutHubMessage.Unavailable
-                        } else {
+                        if (!fromChooser && !WorkoutPlanAccess.canSchedule(entitlements)) {
                             pickerOpen.value = false
                             lockedFeature.value = AppFeature.AdvancedPlanning
+                        } else {
+                            rejectScheduled(WorkoutHubMessage.Entitlement)
                         }
                     }
-                    OccurrenceEditResult.Suspended,
-                    OccurrenceEditResult.ClosedActivation,
-                    OccurrenceEditResult.LinkedToSession,
-                    OccurrenceEditResult.NotFound -> {
-                        message.value = WorkoutHubMessage.Unavailable
+                    OccurrenceEditResult.LinkedToSession -> resumeLinkedOrExplain()
+                    OccurrenceEditResult.ClosedActivation -> rejectScheduled(WorkoutHubMessage.Closed)
+                    OccurrenceEditResult.Suspended -> rejectScheduled(WorkoutHubMessage.Suspended)
+                    OccurrenceEditResult.NotFound,
+                    OccurrenceEditResult.OutsideActivation,
+                    OccurrenceEditResult.Duplicate,
+                    OccurrenceEditResult.Unchanged -> rejectScheduled(WorkoutHubMessage.Stale)
+                    OccurrenceEditResult.TemplateArchived -> {
+                        pickerOpen.value = false
+                        message.value = WorkoutHubMessage.TemplateArchived
                     }
-                    else -> message.value = WorkoutHubMessage.Unavailable
+                    OccurrenceEditResult.TemplateNotFound -> {
+                        pickerOpen.value = false
+                        message.value = WorkoutHubMessage.TemplateNotFound
+                    }
                 }
             } finally {
                 starting.value = false
                 preparingStart.value = false
             }
         }
-    }
-
-    fun continueScheduled(item: ScheduledWorkout) {
-        val sessionId = item.sessionId ?: return
-        pickerOpen.value = false
-        startedSessionId.value = sessionId
-    }
-
-    fun requestStart(item: TemplateListItem) {
-        requestStart(item.template.id, scheduledWorkoutId = null)
     }
 
     private fun requestStart(templateId: Long, scheduledWorkoutId: Long?) {
@@ -387,19 +515,23 @@ class WorkoutHubViewModel(
                         pickerOpen.value = false
                         message.value = WorkoutHubMessage.AlreadyActive
                     }
-                    StartWorkoutResult.TemplateArchived -> message.value = WorkoutHubMessage.TemplateArchived
-                    StartWorkoutResult.TemplateEmpty -> message.value = WorkoutHubMessage.TemplateEmpty
-                    StartWorkoutResult.TemplateNotFound -> message.value = WorkoutHubMessage.TemplateNotFound
+                    StartWorkoutResult.TemplateArchived -> {
+                        if (scheduledWorkoutId != null) pickerOpen.value = false
+                        message.value = WorkoutHubMessage.TemplateArchived
+                    }
+                    StartWorkoutResult.TemplateEmpty -> {
+                        if (scheduledWorkoutId != null) pickerOpen.value = false
+                        message.value = WorkoutHubMessage.TemplateEmpty
+                    }
+                    StartWorkoutResult.TemplateNotFound -> {
+                        if (scheduledWorkoutId != null) pickerOpen.value = false
+                        message.value = WorkoutHubMessage.TemplateNotFound
+                    }
+                    StartWorkoutResult.ScheduleSuspended -> rejectScheduled(WorkoutHubMessage.Suspended)
                     StartWorkoutResult.ScheduleNotFound,
                     StartWorkoutResult.ScheduleNotOnToday,
-                    StartWorkoutResult.ScheduleTemplateMismatch,
-                    StartWorkoutResult.ScheduleSuspended -> {
-                        message.value = WorkoutHubMessage.Unavailable
-                    }
-                    StartWorkoutResult.ScheduleAlreadyStarted -> {
-                        pickerOpen.value = false
-                        message.value = WorkoutHubMessage.AlreadyActive
-                    }
+                    StartWorkoutResult.ScheduleTemplateMismatch -> rejectScheduled(WorkoutHubMessage.Stale)
+                    StartWorkoutResult.ScheduleAlreadyStarted -> resumeLinkedOrExplain()
                     is StartWorkoutResult.InvalidBodyWeight -> {
                         message.value = WorkoutHubMessage.TemplateEmpty
                     }
@@ -417,6 +549,21 @@ class WorkoutHubViewModel(
         }.flatMapLatest { (today, access) ->
             repository.observe(today, today, ScheduleQueryPurpose.ACTIVE_PLANNING, access)
                 .map { rows -> rows.mapNotNull { it.toQuickStartOrNull() } }
+        }
+    }
+
+    private fun rejectScheduled(reason: WorkoutHubMessage) {
+        pickerOpen.value = false
+        message.value = reason
+    }
+
+    private suspend fun resumeLinkedOrExplain() {
+        val active = sessionRepository.activeAggregate()
+        pickerOpen.value = false
+        if (active != null) {
+            startedSessionId.value = active.session.id
+        } else {
+            message.value = WorkoutHubMessage.Stale
         }
     }
 
@@ -446,5 +593,9 @@ fun WorkoutHubMessage.labelRes(): Int {
         WorkoutHubMessage.WorkoutFinished -> R.string.message_workout_finished
         WorkoutHubMessage.WorkoutAbandoned -> R.string.message_workout_abandoned
         WorkoutHubMessage.Unavailable -> R.string.message_schedule_unavailable
+        WorkoutHubMessage.Entitlement -> R.string.message_schedule_start_entitlement
+        WorkoutHubMessage.Closed -> R.string.message_schedule_start_closed
+        WorkoutHubMessage.Stale -> R.string.message_schedule_start_stale
+        WorkoutHubMessage.Suspended -> R.string.message_schedule_start_suspended
     }
 }

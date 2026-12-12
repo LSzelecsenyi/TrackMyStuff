@@ -36,6 +36,7 @@ import app.mymusclemap.ui.theme.AppTypeTokens
 internal const val DEBUG_ENTITLEMENT_SECTION = "debug-entitlement-section"
 internal const val DEBUG_ENTITLEMENT_REAL = "debug-entitlement-real"
 internal const val DEBUG_ENTITLEMENT_PRO = "debug-entitlement-pro"
+internal const val DEBUG_ENTITLEMENT_LIFETIME = "debug-entitlement-lifetime"
 internal const val DEBUG_ENTITLEMENT_FREE = "debug-entitlement-free"
 internal const val DEBUG_ENTITLEMENT_NEXT_LAUNCH = "debug-entitlement-next-launch"
 internal const val DEBUG_ENTITLEMENT_DIAGNOSTICS = "debug-entitlement-diagnostics"
@@ -99,6 +100,13 @@ internal fun DeveloperEntitlementControls(
                     onClick = { onSelect(DebugEntitlementMode.ForceFree) }
                 )
             }
+            Spacer(Modifier.height(AppDimens.itemGap))
+            Text(
+                text = stringResource(R.string.debug_entitlement_lifetime),
+                style = AppTypeTokens.statCaption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag(DEBUG_ENTITLEMENT_LIFETIME)
+            )
             Spacer(Modifier.height(AppDimens.itemGap))
             Column(modifier = Modifier.testTag(DEBUG_ENTITLEMENT_DIAGNOSTICS)) {
                 Diagnostic(stringResource(R.string.debug_entitlement_mode, modeLabel(panel.mode)))

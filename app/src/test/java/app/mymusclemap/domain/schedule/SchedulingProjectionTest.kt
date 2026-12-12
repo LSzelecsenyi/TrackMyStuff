@@ -3,6 +3,8 @@ package app.mymusclemap.domain.schedule
 import app.mymusclemap.domain.workout.ScheduleCycleMode
 import app.mymusclemap.domain.workout.ScheduledWorkoutStatus
 import app.mymusclemap.domain.workout.SessionStatus
+import app.mymusclemap.domain.workout.projectedStartChoices
+import app.mymusclemap.domain.workout.toQuickStartOrNull
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -304,6 +306,64 @@ class SchedulingProjectionTest {
 
         assertEquals(forward, reversed)
         assertEquals(listOf(ProjectedSource.RECURRING, ProjectedSource.MANUAL), forward.map { it.source })
+    }
+
+    @Test
+    fun startRecognitionKeepsOnlyEligibleOccurrencesOnTheEffectiveDate() {
+        val moved = project(
+            friday,
+            friday,
+            revisions = listOf(revision(place(dayIndex = 2))),
+            stored = listOf(recurring(scheduledDate = friday, nominalDate = wednesday))
+        )
+        val movedChoice = projectedStartChoices(moved, 80).single()
+        assertEquals(wednesday, movedChoice.nominalDate)
+        assertEquals(friday, moved.single().scheduledDate)
+        assertNull(projectedStartChoices(
+            project(wednesday, wednesday, revisions = listOf(revision(place(dayIndex = 2))), stored = listOf(recurring(scheduledDate = friday, nominalDate = wednesday))),
+            80
+        ).singleOrNull())
+
+        val skipped = project(
+            wednesday,
+            wednesday,
+            revisions = listOf(revision(place(dayIndex = 2))),
+            stored = listOf(recurring(day = wednesday, cancelledAt = 50L))
+        )
+        assertTrue(projectedStartChoices(skipped, 80).isEmpty())
+
+        val completed = project(
+            monday,
+            monday,
+            stored = listOf(recurring(sessionId = 9, sessionStatus = SessionStatus.COMPLETED))
+        )
+        assertTrue(projectedStartChoices(completed, 80).isEmpty())
+
+        val running = project(
+            monday,
+            monday,
+            stored = listOf(recurring(sessionId = 9, sessionStatus = SessionStatus.IN_PROGRESS))
+        )
+        assertTrue(running.single().toQuickStartOrNull()?.inProgress == true)
+        assertTrue(projectedStartChoices(running, 80).isEmpty())
+
+        val suspended = project(
+            monday,
+            monday,
+            stored = listOf(manual(id = 9, date = monday, suspendedOn = monday))
+        )
+        assertTrue(projectedStartChoices(suspended, 80).none { it.manual })
+
+        val stopped = project(
+            monday,
+            sunday,
+            activations = listOf(activation(stoppedOn = thursday)),
+            revisions = listOf(revision(place(dayIndex = 0), place(dayIndex = 3, slotId = 12)))
+        )
+        assertEquals(listOf(monday), projectedStartChoices(stopped, 80).map { it.nominalDate })
+
+        val blocked = SchedulingAccess(canActivelySchedule = false)
+        assertTrue(projectedStartChoices(project(monday, monday, access = blocked), 80).isEmpty())
     }
 
     @Test

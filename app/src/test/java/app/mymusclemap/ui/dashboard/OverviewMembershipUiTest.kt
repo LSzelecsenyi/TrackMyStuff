@@ -74,6 +74,24 @@ class OverviewMembershipUiTest {
     }
 
     @Test
+    fun testerLabelStaysWhenEffectiveProIsShownBesideIt() {
+        show(
+            MembershipPresentation(
+                badge = MembershipBadge.Program,
+                label = MembershipProgramLabel.Tester,
+                tone = MembershipTone.Active,
+                companionPro = true
+            )
+        )
+        composeRule.onNodeWithTag(OVERVIEW_MEMBERSHIP_BADGE).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.membership_tester)).assertIsDisplayed()
+        composeRule.onNodeWithTag(OVERVIEW_MEMBERSHIP_PRO).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.membership_badge_pro)).assertIsDisplayed()
+        composeRule.onNodeWithTag(OVERVIEW_MEMBERSHIP_PRO).performClick()
+        composeRule.onNodeWithText(testString(R.string.membership_generic_pro_body)).assertIsDisplayed()
+    }
+
+    @Test
     fun everyProgramLabelNavigatesAndDoesNotExplainGenericPro() {
         val labels = listOf(
             MembershipProgramLabel.JoinFounder to R.string.membership_join_founder,

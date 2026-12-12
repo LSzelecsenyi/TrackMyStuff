@@ -855,10 +855,10 @@ private fun PlanCalendarNotice.messageRes(): Int {
 private fun decorate(cell: CalendarCell, days: Map<LocalDate, PlanDayState>): CalendarCell {
     val state = days[cell.date]
     return cell.copy(
-        completedWorkoutCount = state?.completed ?: 0,
+        completedWorkoutCount = (state?.completed ?: 0) + (state?.unscheduledCompleted ?: 0),
         plannedWorkoutCount = ((state?.scheduled ?: 0) - (state?.completed ?: 0)).coerceAtLeast(0),
         markOverride = state?.mark ?: CalendarWorkoutMark.None,
-        progressLabel = state?.counter
+        progressLabel = null
     )
 }
 

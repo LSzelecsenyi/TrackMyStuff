@@ -367,6 +367,88 @@ class PlanCalendarRepositoryTest {
     }
 
     @Test
+    fun twoLinkedCompletionsFillTheDayAndANewReaderSeesThem() = runTest {
+        val database = open()
+        try {
+            val schedule = cycle(database, "Strength", "WEEKLY", 7, listOf(3 to "Láb", 3 to "Neck"))
+            val activation = activate(database, schedule, monday, null)
+            val slots = database.schedulingDao().slotsForSchedule(schedule)
+            val before = load(database, thursday, thursday)
+            assertEquals(CalendarWorkoutMark.Planned, before.days.getValue(thursday).mark)
+            assertEquals("0/2", before.days.getValue(thursday).counter)
+            assertEquals(2, before.rows.getValue(thursday).size)
+            finish(database, activation, slots[0].id, thursday, 41, "COMPLETED", name = "Láb")
+            val partial = load(database, thursday, thursday)
+            assertEquals(CalendarWorkoutMark.Planned, partial.days.getValue(thursday).mark)
+            assertEquals("1/2", partial.days.getValue(thursday).counter)
+            assertEquals(2, partial.rows.getValue(thursday).size)
+            finish(database, activation, slots[1].id, thursday, 42, "COMPLETED", name = "Neck")
+            val filled = load(database, thursday, thursday)
+            assertEquals(CalendarWorkoutMark.Completed, filled.days.getValue(thursday).mark)
+            assertEquals("2/2", filled.days.getValue(thursday).counter)
+            assertEquals(setOf(ScheduledWorkoutStatus.COMPLETED), filled.rows.getValue(thursday).map { it.status }.toSet())
+            assertEquals(2, filled.rows.getValue(thursday).size)
+            val reread = PlanCalendarRepository(
+                SchedulingRepository(database.schedulingDao()),
+                database.workoutSessionDao()
+            ).observe(thursday, thursday, thursday, SchedulingAccess(true)).first()
+            assertEquals(CalendarWorkoutMark.Completed, reread.days.getValue(thursday).mark)
+            assertEquals(2, reread.rows.getValue(thursday).size)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun unlinkedSessionsDoNotFulfillSameTemplateObligations() = runTest {
+        val database = open()
+        try {
+            val schedule = cycle(database, "Strength", "WEEKLY", 7, listOf(3 to "Láb", 3 to "Láb"))
+            activate(database, schedule, monday, null)
+            database.workoutSessionDao().insertSession(session(71, null, "COMPLETED", thursday.toString(), "Láb"))
+            database.workoutSessionDao().insertSession(session(72, null, "COMPLETED", thursday.toString(), "Láb"))
+            val window = load(database, thursday, thursday)
+            val rows = window.rows.getValue(thursday)
+            assertEquals(4, rows.size)
+            assertEquals(2, rows.count { it.status == ScheduledWorkoutStatus.PLANNED })
+            assertEquals(2, rows.count { it.status == ScheduledWorkoutStatus.COMPLETED && it.materializedId == null })
+            assertEquals(CalendarWorkoutMark.Planned, window.days.getValue(thursday).mark)
+            assertEquals("0/2", window.days.getValue(thursday).counter)
+            val outstanding = rows.filter { it.status == ScheduledWorkoutStatus.PLANNED }
+            val shown = app.mymusclemap.domain.DaySheetFactory.unexplainedPlanNames(outstanding, emptyList())
+            assertEquals(outstanding.map { it.templateName }, shown)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun aLinkedManualCompletionFillsOnlyThatOccurrence() = runTest {
+        val database = open()
+        try {
+            val schedule = cycle(database, "Strength", "WEEKLY", 7, listOf(3 to "Neck"))
+            activate(database, schedule, monday, null)
+            database.scheduledWorkoutDao().insert(
+                ScheduledWorkoutEntity(
+                    id = 80,
+                    scheduledDate = thursday.toString(),
+                    originalScheduledDate = thursday.toString(),
+                    templateId = 1,
+                    templateName = "Láb",
+                    createdAt = 5
+                )
+            )
+            database.workoutSessionDao().insertSession(session(80, 80, "COMPLETED", thursday.toString(), "Láb"))
+            val rows = load(database, thursday, thursday).rows.getValue(thursday)
+            assertEquals(ScheduledWorkoutStatus.COMPLETED, rows.single { it.templateName == "Láb" }.status)
+            assertEquals(ScheduledWorkoutStatus.PLANNED, rows.single { it.templateName == "Neck" }.status)
+            assertEquals(2, rows.size)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun anotherAccountDoesNotSeeThisCalendar() = runTest {
         val database = open()
         val other = open()
@@ -582,7 +664,8 @@ class PlanCalendarRepositoryTest {
         date: LocalDate,
         workoutId: Long,
         status: String?,
-        cancelled: Boolean = false
+        cancelled: Boolean = false,
+        name: String = "Push"
     ) {
         database.scheduledWorkoutDao().insert(
             ScheduledWorkoutEntity(
@@ -590,7 +673,7 @@ class PlanCalendarRepositoryTest {
                 scheduledDate = date.toString(),
                 originalScheduledDate = date.toString(),
                 templateId = 1,
-                templateName = "Push",
+                templateName = name,
                 createdAt = workoutId,
                 cancelledAt = if (cancelled) 1L else null,
                 activationId = activationId,
@@ -601,7 +684,7 @@ class PlanCalendarRepositoryTest {
         )
         if (status != null) {
             database.workoutSessionDao().insertSession(
-                session(workoutId, workoutId, status, date.toString(), "Push")
+                session(workoutId, workoutId, status, date.toString(), name)
             )
         }
     }

@@ -166,6 +166,7 @@ import app.mymusclemap.ui.workout.WorkoutCompletionScreen
 import app.mymusclemap.ui.workout.WorkoutCompletionViewModel
 import app.mymusclemap.ui.workout.WorkoutHubViewModel
 import app.mymusclemap.ui.workout.WorkoutPrimaryAction
+import app.mymusclemap.ui.workout.ScheduledStartDialog
 import app.mymusclemap.ui.workout.WorkoutStartPickerSheet
 import app.mymusclemap.ui.workout.labelRes
 import app.mymusclemap.ui.workoutimport.WorkoutImportScreen
@@ -1364,7 +1365,8 @@ fun WeightTrackerNavHost(
                             navController = navController,
                             factory = factory,
                             savedStateHandle = entry.savedStateHandle,
-                            embedded = true
+                            embedded = true,
+                            onStartTemplate = workoutHubViewModel::requestStart
                         )
                     },
                     exercises = {
@@ -1472,6 +1474,8 @@ fun WeightTrackerNavHost(
                     onDismissTruncate = editorViewModel::dismissTruncate,
                     onConfirmWeekReplace = editorViewModel::confirmWeekReplace,
                     onDismissWeekReplace = editorViewModel::dismissWeekReplace,
+                    onConfirmActiveUpdate = editorViewModel::confirmActiveUpdate,
+                    onDismissActiveUpdate = editorViewModel::dismissActiveUpdate,
                     onDismissGeometry = editorViewModel::dismissGeometry,
                     onMessageConsumed = editorViewModel::consumeMessage,
                     onExplorePro = { navController.navigateInternal(AppRoutes.PRO_BENEFITS) }
@@ -1528,7 +1532,8 @@ fun WeightTrackerNavHost(
                     navController = navController,
                     factory = factory,
                     savedStateHandle = entry.savedStateHandle,
-                    embedded = false
+                    embedded = false,
+                    onStartTemplate = workoutHubViewModel::requestStart
                 )
             }
             composable(
@@ -1864,6 +1869,7 @@ fun WeightTrackerNavHost(
             onResume = workoutHubViewModel::resumeActive,
             occurrences = hubState.quickStarts,
             onStartOccurrence = workoutHubViewModel::startQuick,
+            holdingChoice = hubState.scheduledPrompt != null,
             onOpenPlan = {
                 workoutHubViewModel.dismissPicker()
                 navController.navigateRoot(AppRoutes.PLAN)
@@ -1873,6 +1879,15 @@ fun WeightTrackerNavHost(
                 workoutHubViewModel.dismissPicker()
                 navController.navigateInternal(AppRoutes.PRO_BENEFITS)
             }
+        )
+    }
+    hubState.scheduledPrompt?.let { prompt ->
+        ScheduledStartDialog(
+            prompt = prompt,
+            starting = hubState.isStarting,
+            onScheduled = workoutHubViewModel::confirmScheduledStart,
+            onExtra = workoutHubViewModel::confirmExtraWorkout,
+            onDismiss = workoutHubViewModel::dismissScheduledStart
         )
     }
     hubState.lockedFeature?.let { feature ->
@@ -1922,6 +1937,7 @@ fun WeightTrackerNavHost(
     )
     val freeAccessBlocked = hubState.activeSession != null ||
         hubState.pickerVisible ||
+        hubState.scheduledPrompt != null ||
         hubState.lockedFeature != null ||
         openNewTemplate ||
         openFounderProgram ||
@@ -2451,7 +2467,8 @@ private fun TemplateListDestination(
     navController: NavHostController,
     factory: WeightViewModelFactory,
     savedStateHandle: SavedStateHandle,
-    embedded: Boolean
+    embedded: Boolean,
+    onStartTemplate: (app.mymusclemap.domain.workout.TemplateListItem) -> Unit = {}
 ) {
     val viewModel: TemplateListViewModel = viewModel(factory = factory)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -2493,6 +2510,7 @@ private fun TemplateListDestination(
         onMessageConsumed = viewModel::consumeMessage,
         onChooseFreeAccess = { navController.navigateInternal(AppRoutes.FREE_ACCESS) },
         onExplorePro = { navController.navigateInternal(AppRoutes.PRO_BENEFITS) },
+        onStart = onStartTemplate,
         embedded = embedded
     )
 }

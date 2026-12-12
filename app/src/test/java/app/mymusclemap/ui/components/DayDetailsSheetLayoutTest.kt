@@ -154,7 +154,7 @@ class DayDetailsSheetLayoutTest {
         composeRule.onNodeWithTag(daySheetScheduledRowTag(4)).assertIsDisplayed()
         composeRule.onNodeWithTag(daySheetCalendarIconTag(4), useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Push A").assertIsDisplayed()
-        composeRule.onNodeWithText(testString(R.string.day_sheet_scheduled_heading)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.day_sheet_plan_heading)).assertIsDisplayed()
         composeRule.onAllNodesWithText(testString(R.string.template_row_meta, 1, 2)).assertCountEquals(0)
         composeRule.onAllNodesWithText(testString(R.string.action_start_workout)).assertCountEquals(0)
         composeRule.onNodeWithText("Push A").performClick()

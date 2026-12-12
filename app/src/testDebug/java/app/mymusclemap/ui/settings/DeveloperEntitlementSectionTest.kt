@@ -92,6 +92,8 @@ class DeveloperEntitlementSectionTest {
         composeRule.onNodeWithText(testString(R.string.debug_entitlement_banner)).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.debug_entitlement_title)).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag(DEBUG_ENTITLEMENT_PRO).performScrollTo().assertIsSelected()
+        composeRule.onNodeWithTag(DEBUG_ENTITLEMENT_LIFETIME).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.debug_entitlement_lifetime)).assertIsDisplayed()
         composeRule.onNodeWithText(
             testString(
                 R.string.debug_entitlement_effective,

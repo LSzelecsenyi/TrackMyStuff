@@ -102,6 +102,7 @@ fun TemplateListScreen(
     onDismissLocked: () -> Unit = {},
     onChooseFreeAccess: () -> Unit = {},
     onExplorePro: () -> Unit = {},
+    onStart: (TemplateListItem) -> Unit = {},
     embedded: Boolean = false
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -255,7 +256,8 @@ fun TemplateListScreen(
                     onEdit = { id -> navigateOnce { onEdit(id) } },
                     onArchive = onArchive,
                     onRestore = onRestore,
-                    onRequestDelete = onRequestDelete
+                    onRequestDelete = onRequestDelete,
+                    onStart = onStart
                 )
             }
         }
@@ -369,7 +371,8 @@ private fun TemplateList(
     onEdit: (Long) -> Unit,
     onArchive: (Long) -> Unit,
     onRestore: (Long) -> Unit,
-    onRequestDelete: (TemplateListItem) -> Unit
+    onRequestDelete: (TemplateListItem) -> Unit,
+    onStart: (TemplateListItem) -> Unit
 ) {
     val ordered = remember(items) {
         LocalizedLabelOrder.sorted(
@@ -393,7 +396,8 @@ private fun TemplateList(
                 onEdit = { onEdit(item.template.id) },
                 onArchive = { onArchive(item.template.id) },
                 onRestore = { onRestore(item.template.id) },
-                onDelete = { onRequestDelete(item) }
+                onDelete = { onRequestDelete(item) },
+                onStart = if (item.template.archived) null else ({ onStart(item) })
             )
             HorizontalDivider(
                 thickness = AppDimens.strokeThin,
@@ -411,7 +415,8 @@ private fun TemplateRow(
     onEdit: () -> Unit,
     onArchive: () -> Unit,
     onRestore: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onStart: (() -> Unit)?
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
@@ -493,6 +498,16 @@ private fun TemplateRow(
                 onDismissRequest = { menuOpen = false },
                 modifier = Modifier.testTag(templateOverflowMenuTag(item.template.id))
             ) {
+                if (onStart != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_start_workout)) },
+                        onClick = {
+                            menuOpen = false
+                            onStart()
+                        },
+                        modifier = Modifier.testTag("template-list-start-${item.template.id}")
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_edit)) },
                     onClick = {

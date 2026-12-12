@@ -48,6 +48,34 @@ class MembershipPresentationTest {
     }
 
     @Test
+    fun testerLabelStaysBesideSeparateProAccess() {
+        val paidTester = present(FounderProgramStatus.ActiveFree, subscriptionUntil = later)
+        assertTrue(paidTester.badge == MembershipBadge.Program)
+        assertEquals(MembershipProgramLabel.Tester, paidTester.label)
+        assertTrue(paidTester.companionPro)
+        assertTrue(paidTester.opensProgram)
+        assertFalse(present(FounderProgramStatus.ActiveFree).companionPro)
+        assertFalse(present(FounderProgramStatus.ActivePro).companionPro)
+        val founder = present(FounderProgramStatus.Approved)
+        assertEquals(MembershipProgramLabel.Founder, founder.label)
+        assertTrue(founder.companionPro)
+        val expiredFounder = EntitlementResolver.resolve(
+            EntitlementSources.of(
+                backendFounder = BackendFounderEntitlement(
+                    founderRecognized = true,
+                    founderGrantedAt = earlier,
+                    founderProExpiresAt = now,
+                    validUntil = later
+                )
+            ),
+            now
+        )
+        val expired = membershipPresentation(expiredFounder, FounderProgramStatus.Approved)
+        assertEquals(MembershipProgramLabel.Founder, expired.label)
+        assertFalse(expired.companionPro)
+    }
+
+    @Test
     fun recognizedFounderKeepsThePillAfterFounderProExpires() {
         val expired = EntitlementResolver.resolve(
             EntitlementSources.of(

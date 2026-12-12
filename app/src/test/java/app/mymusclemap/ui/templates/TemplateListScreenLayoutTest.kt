@@ -50,6 +50,18 @@ class TemplateListScreenLayoutTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun anActivePlanOffersStartFromTheLibraryMenu() {
+        var started: Long? = null
+        render(
+            items = listOf(sample(id = 4, name = "Push Day")),
+            onStart = { started = it.template.id }
+        )
+        composeRule.onNodeWithTag(templateOverflowButtonTag(4)).performClick()
+        composeRule.onNodeWithTag("template-list-start-4").performClick()
+        assertEquals(4L, started)
+    }
+
+    @Test
     fun givenUnsortedVisibleTemplatesWhenListAppearsThenNamesFollowHungarianAbc() {
         render(
             items = listOf(
@@ -305,7 +317,8 @@ class TemplateListScreenLayoutTest {
         width: Dp = 360.dp,
         fontScale: Float = 1f,
         onEdit: (Long) -> Unit = {},
-        onAdd: () -> Unit = {}
+        onAdd: () -> Unit = {},
+        onStart: (TemplateListItem) -> Unit = {}
     ) {
         composeRule.setContent {
             val density = LocalDensity.current
@@ -331,7 +344,8 @@ class TemplateListScreenLayoutTest {
                             onRequestDelete = {},
                             onDismissDelete = {},
                             onConfirmDelete = {},
-                            onMessageConsumed = {}
+                            onMessageConsumed = {},
+                            onStart = onStart
                         )
                     }
                 }

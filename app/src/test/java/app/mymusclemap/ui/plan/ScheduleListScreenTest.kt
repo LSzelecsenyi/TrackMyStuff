@@ -105,4 +105,77 @@ class ScheduleListScreenTest {
         composeRule.onNodeWithTag(SCHEDULE_READ_ONLY).assertDoesNotExist()
         assertFalse(explored)
     }
+
+    @Test
+    fun editOpensTheExistingScheduleWhenPlanningIsAvailable() {
+        var opened: Long? = null
+        composeRule.setContent {
+            WeightTrackerThemeForPreview {
+                ScheduleListScreen(
+                    state = ScheduleListUiState(
+                        loading = false,
+                        canManage = true,
+                        items = listOf(
+                            ScheduleSummary(
+                                id = 4,
+                                name = "Push",
+                                active = true,
+                                cycle = ScheduleCycleSummary(ScheduleCycleMode.WEEKLY, 7),
+                                phase = SchedulePhase.ACTIVE
+                            )
+                        )
+                    ),
+                    onCreate = {},
+                    onRename = {},
+                    onDuplicate = {},
+                    onRequestDelete = {},
+                    onDismissEditor = {},
+                    onSubmitName = {},
+                    onDismissDelete = {},
+                    onConfirmDelete = {},
+                    onMessageConsumed = {},
+                    onOpen = { opened = it.id }
+                )
+            }
+        }
+        composeRule.onNodeWithTag(scheduleOverflowTag(4)).performClick()
+        composeRule.onNodeWithTag(scheduleEditTag(4)).assertIsDisplayed().performClick()
+        assertTrue(opened == 4L)
+    }
+
+    @Test
+    fun freeOverflowKeepsInspectionWithoutAnEditAction() {
+        composeRule.setContent {
+            WeightTrackerThemeForPreview {
+                ScheduleListScreen(
+                    state = ScheduleListUiState(
+                        loading = false,
+                        canManage = false,
+                        items = listOf(
+                            ScheduleSummary(
+                                id = 4,
+                                name = "Push",
+                                active = true,
+                                cycle = ScheduleCycleSummary(ScheduleCycleMode.WEEKLY, 7),
+                                phase = SchedulePhase.ACTIVE
+                            )
+                        )
+                    ),
+                    onCreate = {},
+                    onRename = {},
+                    onDuplicate = {},
+                    onRequestDelete = {},
+                    onDismissEditor = {},
+                    onSubmitName = {},
+                    onDismissDelete = {},
+                    onConfirmDelete = {},
+                    onMessageConsumed = {}
+                )
+            }
+        }
+        composeRule.onNodeWithTag(scheduleOverflowTag(4)).performClick()
+        composeRule.onNodeWithTag(scheduleEditTag(4)).assertDoesNotExist()
+        composeRule.onNodeWithTag(scheduleDeactivateTag(4)).assertIsDisplayed()
+        composeRule.onNodeWithTag(scheduleDeleteTag(4)).assertIsDisplayed()
+    }
 }

@@ -20,7 +20,11 @@ data class QuickStartOccurrence(
     val slotId: Long?,
     val nominalDate: LocalDate?,
     val sessionId: Long?,
-    val inProgress: Boolean
+    val inProgress: Boolean,
+    val dayIndex: Int? = null,
+    val cycleMode: ScheduleCycleMode? = null,
+    val cycleLengthDays: Int? = null,
+    val position: Int = 0
 )
 
 fun ProjectedOccurrence.toQuickStartOrNull(): QuickStartOccurrence? {
@@ -47,6 +51,29 @@ fun ProjectedOccurrence.toQuickStartOrNull(): QuickStartOccurrence? {
         slotId = slotId,
         nominalDate = if (source == ProjectedSource.RECURRING) nominalDate else null,
         sessionId = sessionId,
-        inProgress = status == ScheduledWorkoutStatus.IN_PROGRESS
+        inProgress = status == ScheduledWorkoutStatus.IN_PROGRESS,
+        dayIndex = dayIndex,
+        cycleMode = cycleMode,
+        cycleLengthDays = cycleLengthDays,
+        position = position
     )
+}
+
+/**
+ * Startable scheduled matches for one template.
+ * The caller already limited the rows to today's effective scheduled date.
+ * Completed, skipped and in-progress rows are not choices.
+ */
+fun scheduledStartChoices(
+    occurrences: List<QuickStartOccurrence>,
+    templateId: Long
+): List<QuickStartOccurrence> {
+    return occurrences.filter { it.templateId == templateId && !it.inProgress }
+}
+
+fun projectedStartChoices(
+    occurrences: List<ProjectedOccurrence>,
+    templateId: Long
+): List<QuickStartOccurrence> {
+    return scheduledStartChoices(occurrences.mapNotNull { it.toQuickStartOrNull() }, templateId)
 }

@@ -448,6 +448,7 @@
     <string name="schedules_cycle_ab">A/B</string>
     <string name="schedules_cycle_custom">Custom</string>
     <string name="schedules_actions">Schedule actions</string>
+    <string name="schedules_action_edit">Edit schedule</string>
     <string name="schedules_action_rename">Rename</string>
     <string name="schedules_action_duplicate">Duplicate</string>
     <string name="schedules_delete_title">Delete schedule?</string>
@@ -465,6 +466,10 @@
     <string name="schedule_editor_empty">This cycle has no workouts yet. Add one to any day.</string>
     <string name="schedule_editor_empty_day">No workout</string>
     <string name="schedule_editor_save">Save</string>
+    <string name="schedule_editor_active_update_title">Update active schedule?</string>
+    <string name="schedule_editor_active_update_message">Your changes will apply from tomorrow. Today\'s scheduled workouts will stay unchanged.</string>
+    <string name="schedule_editor_active_update_confirm">Update schedule</string>
+    <string name="schedule_editor_active_update_keep">Keep editing</string>
     <string name="schedule_editor_saved">Cycle saved.</string>
     <string name="schedule_editor_day">Day %1$d</string>
     <string name="schedule_editor_monday">Monday</string>
@@ -773,6 +778,10 @@
     <string name="message_workout_finished">Workout finished.</string>
     <string name="message_workout_abandoned">Workout discarded.</string>
     <string name="message_schedule_unavailable">This planned workout cannot be started.</string>
+    <string name="message_schedule_start_entitlement">Pro is required to start this scheduled workout.</string>
+    <string name="message_schedule_start_closed">This schedule is no longer active, so the planned workout cannot be started.</string>
+    <string name="message_schedule_start_stale">This planned workout is no longer available.</string>
+    <string name="message_schedule_start_suspended">This planned workout is paused because Pro access ended.</string>
     <string name="message_extra_set_added">Extra set added.</string>
     <string name="message_extra_set_removed">Extra set deleted.</string>
     <string name="message_extra_exercise_added">Extra exercise added.</string>
@@ -947,10 +956,17 @@
     <string name="message_schedule_template_not_found">The workout plan could not be found.</string>
     <string name="reschedule_title">Move to another day</string>
     <string name="quick_start_today_section">PLANNED FOR TODAY</string>
+    <string name="quick_start_other_section">OTHER WORKOUTS</string>
     <string name="quick_start_resume">Resume workout</string>
     <string name="quick_start_manual">Manual</string>
     <string name="quick_start_recurring">Schedule</string>
     <string name="quick_start_open_plan">Open Plan</string>
+    <string name="scheduled_start_title">Start %1$s</string>
+    <string name="scheduled_start_body">This workout is on your schedule today.</string>
+    <string name="scheduled_start_scheduled">Start scheduled workout</string>
+    <string name="scheduled_start_extra">Start extra workout</string>
+    <string name="scheduled_start_which">Which scheduled workout do you want to start?</string>
+    <string name="scheduled_start_choice">%1$s, %2$s</string>
     <string name="hub_recent_title">Latest workout</string>
     <string name="hub_recent_empty">You have no completed workouts yet.</string>
     <string name="set_status_completed_label">Completed</string>

@@ -5,6 +5,7 @@
     <string name="debug_entitlement_title">Jogosultság felülírása</string>
     <string name="debug_entitlement_real">Valós jogosultság</string>
     <string name="debug_entitlement_force_pro">PRO kényszerítése</string>
+    <string name="debug_entitlement_lifetime">A PRO kényszerítése addig marad, amíg másik módot nem választasz. Csak ezen a debug telepítésen tárolódik, és nem előfizetés. Kikapcsolása után újra a valós jogosultság érvényes, beleértve az ütemezés egyeztetését.</string>
     <string name="debug_entitlement_force_free">FREE kényszerítése</string>
     <string name="debug_entitlement_mode">Kiválasztott mód: %1$s</string>
     <string name="debug_entitlement_actual">Valós jogosultság: %1$s</string>

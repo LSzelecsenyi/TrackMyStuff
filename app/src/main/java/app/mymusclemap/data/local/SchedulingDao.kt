@@ -76,8 +76,36 @@ interface SchedulingDao {
     )
     suspend fun updateRevision(id: Long, cycleMode: String, cycleLengthDays: Int)
 
+    @Query(
+        """
+        UPDATE workout_schedule_revisions
+        SET effectiveFrom = :effectiveFrom, cycleMode = :cycleMode, cycleLengthDays = :cycleLengthDays
+        WHERE id = :id
+        """
+    )
+    suspend fun retargetRevision(id: Long, effectiveFrom: String, cycleMode: String, cycleLengthDays: Int)
+
     @Query("DELETE FROM workout_schedule_placements WHERE revisionId = :revisionId")
     suspend fun deletePlacementsForRevision(revisionId: Long)
+
+    @Query(
+        """
+        DELETE FROM workout_schedule_placements
+        WHERE revisionId IN (
+            SELECT id FROM workout_schedule_revisions
+            WHERE scheduleId = :scheduleId AND effectiveFrom > :today AND id != :keepId
+        )
+        """
+    )
+    suspend fun deletePlacementsForLaterRevisions(scheduleId: Long, today: String, keepId: Long)
+
+    @Query(
+        """
+        DELETE FROM workout_schedule_revisions
+        WHERE scheduleId = :scheduleId AND effectiveFrom > :today AND id != :keepId
+        """
+    )
+    suspend fun deleteLaterRevisions(scheduleId: Long, today: String, keepId: Long)
 
     @Query("SELECT * FROM workout_schedule_activations WHERE scheduleId = :scheduleId ORDER BY id")
     suspend fun activationsForSchedule(scheduleId: Long): List<WorkoutScheduleActivationEntity>

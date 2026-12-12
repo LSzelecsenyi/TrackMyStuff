@@ -24,8 +24,10 @@ enum class PlanItem {
 data class PlanDayState(
     val mark: CalendarWorkoutMark,
     val completed: Int,
-    val scheduled: Int
+    val scheduled: Int,
+    val unscheduledCompleted: Int = 0
 ) {
+    /** Kept for adherence and tests. Calendar date cells do not draw it. */
     val counter: String?
         get() = if (scheduled > 1) "$completed/$scheduled" else null
 }
@@ -50,7 +52,8 @@ data class PlanWorkoutRow(
     val sessionId: Long?,
     val skipped: Boolean = false,
     val action: PlanWorkoutAction? = null,
-    val templateId: Long? = null
+    val templateId: Long? = null,
+    val materializedId: Long? = null
 )
 
 sealed interface PlanWorkoutAction {
@@ -98,7 +101,7 @@ object PlanCalendarDay {
             completed + unscheduledCompleted > 0 -> CalendarWorkoutMark.Completed
             else -> CalendarWorkoutMark.None
         }
-        return PlanDayState(mark, completed, scheduled.size)
+        return PlanDayState(mark, completed, scheduled.size, unscheduledCompleted)
     }
 }
 
@@ -181,7 +184,8 @@ object PlanCalendarMerge {
                 sessionId = occurrence.sessionId,
                 skipped = occurrence.skipped,
                 action = occurrence.action(canPlan, today),
-                templateId = occurrence.templateId
+                templateId = occurrence.templateId,
+                materializedId = occurrence.materializedId
             )
         }
         val added = extra.map { session ->

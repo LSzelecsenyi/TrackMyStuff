@@ -187,10 +187,24 @@ class PlanCalendarScreenTest {
     }
 
     @Test
-    fun severalWorkoutsStayOnSeparateRowsAndTheCounterStaysReadable() {
+    fun severalWorkoutsStayOnSeparateRowsWithoutADateFraction() {
         composeRule.setContent { Host(selected = thursday, rows = sampleRows(), days = sampleDays()) }
-        composeRule.onNodeWithText("1/3").assertIsDisplayed()
+        composeRule.onAllNodesWithText("1/3").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("plan-calendar-count", useUnmergedTree = true).assertCountEquals(0)
         composeRule.onNodeWithTag("calendar-planned-outline").assertIsDisplayed()
+        composeRule.onNodeWithTag("calendar-today-marker", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("calendar-selection-ring", useUnmergedTree = true).assertIsDisplayed()
+        val resources = androidx.test.core.app.ApplicationProvider
+            .getApplicationContext<android.content.Context>()
+            .resources
+        composeRule.onNodeWithContentDescription(
+            resources.getQuantityString(R.plurals.calendar_completed_workouts, 1, 1),
+            substring = true
+        ).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            resources.getQuantityString(R.plurals.calendar_planned_workouts, 2, 2),
+            substring = true
+        ).assertIsDisplayed()
         composeRule.onNodeWithText("Push Day").assertIsDisplayed()
         composeRule.onNodeWithText("Upper Body").assertIsDisplayed()
         composeRule.onNodeWithText("Zone 2 Cycling").assertIsDisplayed()
@@ -217,6 +231,11 @@ class PlanCalendarScreenTest {
         composeRule.onAllNodesWithText(testString(R.string.plan_calendar_planned))[0].assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.plan_calendar_in_progress)).assertIsDisplayed()
         composeRule.onNodeWithText(testString(R.string.workout_status_completed)).assertIsDisplayed()
+        composeRule.onNodeWithTag(PLAN_CALENDAR_EXPAND).performClick()
+        composeRule.onNodeWithTag("calendar-month-grid").assertIsDisplayed()
+        composeRule.onAllNodesWithText("1/3").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("plan-calendar-count", useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onNodeWithTag("calendar-selection-ring", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test

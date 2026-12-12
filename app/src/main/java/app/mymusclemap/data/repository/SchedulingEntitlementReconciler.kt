@@ -21,8 +21,10 @@ import java.time.temporal.ChronoUnit
 
 /**
  * Applies [SchedulingEntitlementReconciliation] to the account database already open
- * for this account. [sources] must be the raw entitlement sources: the debug composition
- * and the debug effective overlay are not an authority for a persistent stop.
+ * for this account. [sources] must be the raw entitlement sources.
+ * [debugMaintainsScheduling] only pauses entitlement stops while debug Force PRO
+ * is selected. It is not stored as subscription evidence, and the next reconcile
+ * after that mode ends uses the raw sources again.
  * Repeated calls leave stopped periods and suspended rows unchanged, and never reopen them.
  *
  * [SchedulingReconciliationPolicy] is variant-specific. Release always allows reconciliation.
@@ -35,7 +37,8 @@ class SchedulingEntitlementReconciler(
     private val sources: () -> EntitlementSources,
     private val subscriptionEvidence: () -> SubscriptionReconciliationEvidence,
     private val continuity: () -> ProContinuityHistory = { ProContinuityHistory.Unknown },
-    private val founderAuthorityPending: () -> Boolean = { false }
+    private val founderAuthorityPending: () -> Boolean = { false },
+    private val debugMaintainsScheduling: () -> Boolean = { false }
 ) {
     @Volatile
     private var trustedSubscriptionExpiry: Instant? = null
@@ -62,6 +65,16 @@ class SchedulingEntitlementReconciler(
             trustedSubscriptionExpiry = evidence.paidUntil?.takeIf {
                 evidence.entitled && now.isBefore(it)
             }
+        }
+        if (!coverage.grantsPro && debugMaintainsScheduling()) {
+            database.withTransaction {
+                releaseNaturallyEndedActivations(
+                    database.schedulingDao(),
+                    java.time.LocalDate.now(clock),
+                    now.toEpochMilli()
+                )
+            }
+            return
         }
         database.withTransaction {
             val dao = database.schedulingDao()

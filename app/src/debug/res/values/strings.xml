@@ -5,6 +5,7 @@
     <string name="debug_entitlement_title">Entitlement override</string>
     <string name="debug_entitlement_real">Real entitlement</string>
     <string name="debug_entitlement_force_pro">Force PRO</string>
+    <string name="debug_entitlement_lifetime">Force PRO stays on until you choose another mode. It is saved only on this debug install and is not a subscription. Turning it off uses your real entitlement again, including schedule reconciliation.</string>
     <string name="debug_entitlement_force_free">Force FREE</string>
     <string name="debug_entitlement_mode">Selected mode: %1$s</string>
     <string name="debug_entitlement_actual">Actual entitlement: %1$s</string>

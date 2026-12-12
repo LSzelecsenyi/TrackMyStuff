@@ -436,12 +436,42 @@ class DaySheetFactoryTest {
                     templateName = "Pull",
                     source = app.mymusclemap.domain.schedule.PlanWorkoutSource.None,
                     status = app.mymusclemap.domain.workout.ScheduledWorkoutStatus.PLANNED,
-                    sessionId = null
+                    sessionId = null,
+                    materializedId = 1L
                 )
             ),
             scheduledWorkouts = listOf(scheduled(1, today, "Pull"))
         )
         assertEquals(listOf("Push"), names)
+    }
+
+    @Test
+    fun aSecondWorkoutWithTheSameNameStaysBesideTheStoredOne() {
+        val today = LocalDate.of(2026, 4, 9)
+        val rows = app.mymusclemap.domain.DaySheetFactory.unexplainedPlanRows(
+            rows = listOf(
+                planRow("virtual-lab", "Láb", materializedId = null),
+                planRow("stored-lab", "Láb", materializedId = 5L),
+                planRow("neck", "Neck", materializedId = 6L)
+            ),
+            scheduledWorkouts = listOf(scheduled(5, today, "Láb"))
+        )
+        assertEquals(listOf("virtual-lab", "neck"), rows.map { it.key })
+    }
+
+    private fun planRow(
+        key: String,
+        name: String,
+        materializedId: Long?
+    ): app.mymusclemap.domain.schedule.PlanWorkoutRow {
+        return app.mymusclemap.domain.schedule.PlanWorkoutRow(
+            key = key,
+            templateName = name,
+            source = app.mymusclemap.domain.schedule.PlanWorkoutSource.None,
+            status = app.mymusclemap.domain.workout.ScheduledWorkoutStatus.PLANNED,
+            sessionId = null,
+            materializedId = materializedId
+        )
     }
 
     private fun scheduled(

@@ -18,7 +18,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.mymusclemap.domain.workout.QuickStartOccurrence
 import app.mymusclemap.domain.workout.ScheduledWorkout
@@ -26,6 +28,7 @@ import app.mymusclemap.domain.workout.SessionStatus
 import app.mymusclemap.domain.workout.TemplateListItem
 import app.mymusclemap.domain.workout.TemplateMuscleSummary
 import app.mymusclemap.domain.workout.WorkoutTemplate
+import app.mymusclemap.domain.theme.ThemeSeeds
 import app.mymusclemap.ui.theme.WeightTrackerThemeForPreview
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -223,9 +226,125 @@ class WorkoutStartPickerLayoutTest {
         assertEquals(1, plans)
     }
 
+    @Test
+    fun oneScheduledWorkoutUsesAHighlightedCardAboveTheOrdinaryList() {
+        var started: String? = null
+        val planned = occurrence("today", templateId = 1, name = "Plan 1", schedule = "Schedule")
+        render(
+            templates = listOf(templateItem(1, "Plan 1", 1, 4)),
+            occurrences = listOf(planned),
+            onStartOccurrence = { started = it.key },
+            darkTheme = true
+        )
+        val card = composeRule.onNodeWithTag(startPickerPlannedCardTag("today"))
+        val cardBounds = card.getBoundsInRoot()
+        val label = composeRule.onNodeWithTag(START_PICKER_TODAY_SECTION).getBoundsInRoot()
+        val other = composeRule.onNodeWithTag(START_PICKER_OTHER).getBoundsInRoot()
+        val row = composeRule.onNodeWithTag(startPickerRowTag(1)).getBoundsInRoot()
+        assertTrue(label.top >= cardBounds.top && label.bottom <= cardBounds.bottom)
+        assertTrue(cardBounds.bottom < other.top)
+        assertTrue(other.bottom < row.top)
+        composeRule.onNodeWithText(testString(R.string.quick_start_today_section)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.quick_start_other_section)).assertIsDisplayed()
+        composeRule.onNodeWithText("Schedule").assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.template_row_meta, 1, 4)).assertIsDisplayed()
+        composeRule.onAllNodesWithText("Plan 1").assertCountEquals(2)
+        composeRule.onNodeWithTag("workout-quick-today").performClick()
+        assertEquals("today", started)
+        val button = composeRule.onNodeWithTag("workout-quick-today").getBoundsInRoot()
+        assertTrue(button.bottom - button.top >= 48.dp)
+        assertTrue(button.right <= cardBounds.right)
+        assertTrue(button.bottom <= cardBounds.bottom)
+    }
+
+    @Test
+    fun severalScheduledWorkoutsKeepIndependentCardsAndOneHeading() {
+        val started = mutableListOf<String>()
+        val morning = occurrence("morning", templateId = 7, name = "Plan 1", schedule = "Morning")
+        val evening = occurrence("evening", templateId = 7, name = "Plan 1", schedule = "Evening")
+        render(
+            templates = listOf(templateItem(7, "Plan 1", 1, 4), templateItem(8, "Later", 2, 6)),
+            occurrences = listOf(morning, evening),
+            onStartOccurrence = { started += it.key }
+        )
+        composeRule.onAllNodesWithTag(START_PICKER_TODAY_SECTION).assertCountEquals(1)
+        composeRule.onAllNodesWithText(testString(R.string.quick_start_today_section)).assertCountEquals(1)
+        val heading = composeRule.onNodeWithTag(START_PICKER_TODAY_SECTION).getBoundsInRoot()
+        val first = composeRule.onNodeWithTag(startPickerPlannedCardTag("morning")).getBoundsInRoot()
+        val second = composeRule.onNodeWithTag(startPickerPlannedCardTag("evening")).getBoundsInRoot()
+        assertTrue(heading.bottom <= first.top)
+        assertTrue(first.bottom < second.top)
+        composeRule.onNodeWithText("Morning").assertIsDisplayed()
+        composeRule.onNodeWithText("Evening").assertIsDisplayed()
+        composeRule.onNodeWithTag(startPickerRowTag(7)).assertIsDisplayed()
+        composeRule.onAllNodesWithText("Plan 1").assertCountEquals(3)
+        composeRule.onNodeWithTag("workout-quick-evening").performClick()
+        composeRule.onNodeWithTag("workout-quick-morning").performClick()
+        assertEquals(listOf("evening"), started)
+    }
+
+    @Test
+    fun noScheduledWorkoutOmitsThePlannedCardAndKeepsOrdinaryStarts() {
+        render(templates = listOf(templateItem(4, "Push", 3, 8)))
+        composeRule.onAllNodesWithTag(START_PICKER_TODAY_SECTION).assertCountEquals(0)
+        composeRule.onAllNodesWithTag(START_PICKER_OTHER).assertCountEquals(0)
+        composeRule.onNodeWithTag(startPickerRowTag(4)).assertIsDisplayed()
+        composeRule.onNodeWithTag(START_PICKER_MANAGE).assertIsDisplayed()
+    }
+
+    @Test
+    fun choosingAnOrdinaryTemplateDoesNotStartTheScheduledOccurrence() {
+        var selected = 0
+        var starts = 0
+        render(
+            templates = listOf(templateItem(1, "Plan 1", 1, 4)),
+            occurrences = listOf(occurrence("today", 1, "Plan 1", "Schedule")),
+            onSelect = { selected += 1 },
+            onStartOccurrence = { starts += 1 }
+        )
+        composeRule.onNodeWithTag(startPickerRowTag(1)).performClick()
+        assertEquals(1, selected)
+        assertEquals(0, starts)
+    }
+
+    @Test
+    @Config(qualifiers = "hu-rHU-w320dp-h1200dp")
+    fun hungarianPlannedCopyFitsInsideTheCard() {
+        render(
+            templates = listOf(templateItem(1, "Hosszú edzésterv neve a keskeny lapon", 1, 4)),
+            occurrences = listOf(occurrence("today", 1, "Hosszú edzésterv neve a keskeny lapon", "Reggeli erősítés")),
+            fontScale = 1.3f
+        )
+        composeRule.onNodeWithText(testString(R.string.quick_start_today_section)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.quick_start_other_section)).assertIsDisplayed()
+        composeRule.onNodeWithText(testString(R.string.quick_start_open_plan)).assertIsDisplayed()
+        val card = composeRule.onNodeWithTag(startPickerPlannedCardTag("today")).getBoundsInRoot()
+        val button = composeRule.onNodeWithTag("workout-quick-today").getBoundsInRoot()
+        val plan = composeRule.onNodeWithTag(START_PICKER_PLAN).getBoundsInRoot()
+        assertTrue("card $card", card.right <= 328.dp)
+        assertTrue("button $button", button.right <= card.right && button.bottom <= card.bottom)
+        assertTrue("plan $plan", plan.left >= card.left && plan.bottom <= card.bottom)
+        assertTrue(button.bottom - button.top >= 48.dp)
+        assertTrue(plan.bottom - plan.top >= 48.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun manyPlansRemainScrollableBelowTheScheduledCard() {
+        render(
+            templates = (1..8).map { templateItem(it.toLong(), "Plan $it", 1, it) },
+            occurrences = listOf(occurrence("today", 1, "Plan 1", "Schedule"))
+        )
+        composeRule.onNodeWithTag(START_PICKER_MANAGE).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(startPickerRowTag(8)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(startPickerPlannedCardTag("today")).performScrollTo().assertIsDisplayed()
+    }
+
     private fun render(
         templates: List<TemplateListItem>,
         fontScale: Float = 1f,
+        width: Dp = 360.dp,
+        darkTheme: Boolean = false,
         onManage: () -> Unit = {},
         onCreate: () -> Unit = {},
         onSelect: (TemplateListItem) -> Unit = {},
@@ -242,8 +361,11 @@ class WorkoutStartPickerLayoutTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(density = density.density, fontScale = fontScale)
             ) {
-                WeightTrackerThemeForPreview {
-                    Box(modifier = Modifier.width(360.dp).fillMaxSize()) {
+                WeightTrackerThemeForPreview(
+                    seeds = if (darkTheme) ThemeSeeds.DefaultDark else ThemeSeeds.DefaultLight,
+                    darkTheme = darkTheme
+                ) {
+                    Box(modifier = Modifier.width(width).fillMaxSize()) {
                         WorkoutStartPickerSheet(
                             templates = templates,
                             starting = false,
@@ -264,6 +386,27 @@ class WorkoutStartPickerLayoutTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    private fun occurrence(
+        key: String,
+        templateId: Long,
+        name: String,
+        schedule: String
+    ): QuickStartOccurrence {
+        return QuickStartOccurrence(
+            key = key,
+            templateId = templateId,
+            templateName = name,
+            scheduleName = schedule,
+            manual = false,
+            materializedId = null,
+            activationId = 5,
+            slotId = 11,
+            nominalDate = java.time.LocalDate.of(2026, 12, 12),
+            sessionId = null,
+            inProgress = false
+        )
     }
 
     private fun templateItem(

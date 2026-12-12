@@ -97,10 +97,32 @@ internal class QaDevice(
         assertTrue(device.wait(Until.gone(By.text(string(R.string.schedule_editor_pick_title))), 8_000))
     }
 
+    fun clickEditorSave() {
+        val label = string(R.string.schedule_editor_save)
+        revealText(label)
+        val node = findTag("schedule-editor-save") ?: device.findObject(By.text(label))
+        check(node != null) { "Missing save\n${hierarchy()}" }
+        val bounds = node.visibleBounds
+        device.click(bounds.centerX(), bounds.centerY())
+        device.waitForIdle()
+    }
+
     fun clickSave() {
         val label = string(R.string.schedule_editor_save)
+        val updateTitle = string(R.string.schedule_editor_active_update_title)
+        val updateConfirm = string(R.string.schedule_editor_active_update_confirm)
         val deadline = System.currentTimeMillis() + 20_000
         while (System.currentTimeMillis() < deadline && findTag("schedule-editor-root") != null) {
+            val confirm = device.findObject(By.text(updateConfirm))
+            if (device.findObject(By.text(updateTitle)) != null && confirm != null) {
+                val confirmBounds = runCatching { confirm.visibleBounds }.getOrNull()
+                if (confirmBounds != null && confirmBounds.width() > 0) {
+                    device.click(confirmBounds.centerX(), confirmBounds.centerY())
+                    device.waitForIdle()
+                }
+                if (device.wait(Until.gone(By.res("schedule-editor-root")), 4_000)) return
+                continue
+            }
             revealText(label)
             val node = findTag("schedule-editor-save") ?: device.findObject(By.text(label))
             if (node != null) {

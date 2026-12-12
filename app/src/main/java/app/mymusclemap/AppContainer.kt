@@ -432,7 +432,11 @@ class AppContainer(
         sources = { entitlementComposer.sources() },
         subscriptionEvidence = { currentSubscriptionEvidence() },
         continuity = { currentContinuityHistory() },
-        founderAuthorityPending = { founderAuthorityUnresolved() }
+        founderAuthorityPending = { founderAuthorityUnresolved() },
+        debugMaintainsScheduling = {
+            debugEntitlementGate.control.value.mode ==
+                app.mymusclemap.domain.entitlement.DebugEntitlementMode.ForcePro
+        }
     )
     init {
         proDiscovery.coverage = {

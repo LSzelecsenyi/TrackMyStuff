@@ -91,6 +91,30 @@ class SchedulingEntitlementReconcilerTest {
     }
 
     @Test
+    fun debugHoldPausesEntitlementStopsUntilTheHoldEnds() = runTest {
+        insertPlans()
+        sources = EntitlementSources(subscription = SubscriptionEntitlement(paidUntilInclusive = march15))
+        evidence = verified(march15)
+        var hold = true
+        val holding = SchedulingEntitlementReconciler(
+            database = database,
+            clock = clock,
+            sources = { sources },
+            subscriptionEvidence = { evidence },
+            continuity = { history },
+            debugMaintainsScheduling = { hold }
+        )
+        holding.reconcile()
+        assertNull(database.schedulingDao().getActivations().single { it.id == 5L }.stoppedOn)
+        assertNull(database.schedulingDao().getEntitlementLedger())
+        hold = false
+        holding.reconcile()
+        val stopped = database.schedulingDao().getActivations().single { it.id == 5L }
+        assertEquals("2026-03-15", stopped.stoppedOn)
+        assertEquals("ENTITLEMENT", stopped.stopReason)
+    }
+
+    @Test
     fun verifiedLossPersistsAndProjectsWithoutPhantomDays() = runTest {
         insertPlans()
         database.scheduledWorkoutDao().insert(

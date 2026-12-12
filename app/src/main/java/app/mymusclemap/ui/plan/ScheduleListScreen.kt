@@ -78,6 +78,7 @@ internal const val SCHEDULE_ACTIVATION_CONFIRM = "schedule-activation-confirm"
 internal const val SCHEDULE_ACTIVATION_NO_END = "schedule-activation-no-end"
 internal const val SCHEDULE_DEACTIVATE_CONFIRM = "schedule-deactivate-confirm"
 
+internal fun scheduleEditTag(id: Long): String = "schedule-edit-$id"
 internal fun scheduleActivateTag(id: Long): String = "schedule-activate-$id"
 internal fun scheduleDeactivateTag(id: Long): String = "schedule-deactivate-$id"
 internal fun scheduleReactivateTag(id: Long): String = "schedule-reactivate-$id"
@@ -436,6 +437,16 @@ private fun ScheduleRow(
                     onDismissRequest = { menu = false },
                     modifier = Modifier.testTag(scheduleMenuTag(item.id))
                 ) {
+                    if (canManage) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.schedules_action_edit)) },
+                            onClick = {
+                                menu = false
+                                onOpen()
+                            },
+                            modifier = Modifier.testTag(scheduleEditTag(item.id))
+                        )
+                    }
                     if (canManage && item.phase == SchedulePhase.INACTIVE) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.schedules_action_activate)) },

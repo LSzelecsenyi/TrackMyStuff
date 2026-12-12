@@ -77,6 +77,9 @@ internal const val SCHEDULE_EDITOR_ROOT = "schedule-editor-root"
 internal const val SCHEDULE_EDITOR_LIST = "schedule-editor-list"
 internal const val SCHEDULE_EDITOR_NAME = "schedule-editor-name"
 internal const val SCHEDULE_EDITOR_SAVE = "schedule-editor-save"
+internal const val SCHEDULE_EDITOR_ACTIVE_UPDATE = "schedule-editor-active-update"
+internal const val SCHEDULE_EDITOR_ACTIVE_CONFIRM = "schedule-editor-active-confirm"
+internal const val SCHEDULE_EDITOR_ACTIVE_KEEP = "schedule-editor-active-keep"
 internal const val SCHEDULE_EDITOR_BACK = "schedule-editor-back"
 internal const val SCHEDULE_EDITOR_EMPTY = "schedule-editor-empty"
 internal const val SCHEDULE_EDITOR_COPY = "schedule-editor-copy"
@@ -118,6 +121,8 @@ fun ScheduleCycleEditorScreen(
     onDismissTruncate: () -> Unit,
     onConfirmWeekReplace: () -> Unit,
     onDismissWeekReplace: () -> Unit,
+    onConfirmActiveUpdate: () -> Unit = {},
+    onDismissActiveUpdate: () -> Unit = {},
     onDismissGeometry: () -> Unit,
     onMessageConsumed: () -> Unit,
     onExplorePro: () -> Unit = {},
@@ -294,6 +299,7 @@ fun ScheduleCycleEditorScreen(
             title = stringResource(R.string.schedule_editor_leave_title),
             message = stringResource(R.string.schedule_editor_leave_message),
             confirm = stringResource(R.string.schedule_editor_leave_confirm),
+            dismiss = stringResource(R.string.action_cancel),
             onConfirm = onConfirmLeave,
             onDismiss = onDismissLeave
         )
@@ -303,6 +309,7 @@ fun ScheduleCycleEditorScreen(
             title = stringResource(R.string.schedule_editor_truncate_title),
             message = stringResource(R.string.schedule_editor_truncate_message, state.truncateSlots),
             confirm = stringResource(R.string.action_continue),
+            dismiss = stringResource(R.string.action_cancel),
             onConfirm = onConfirmTruncate,
             onDismiss = onDismissTruncate
         )
@@ -312,8 +319,22 @@ fun ScheduleCycleEditorScreen(
             title = stringResource(R.string.schedule_editor_copy_title),
             message = stringResource(R.string.schedule_editor_copy_message),
             confirm = stringResource(R.string.action_continue),
+            dismiss = stringResource(R.string.action_cancel),
             onConfirm = onConfirmWeekReplace,
             onDismiss = onDismissWeekReplace
+        )
+    }
+    if (state.confirmActiveUpdate) {
+        ConfirmDialog(
+            title = stringResource(R.string.schedule_editor_active_update_title),
+            message = stringResource(R.string.schedule_editor_active_update_message),
+            confirm = stringResource(R.string.schedule_editor_active_update_confirm),
+            dismiss = stringResource(R.string.schedule_editor_active_update_keep),
+            onConfirm = onConfirmActiveUpdate,
+            onDismiss = onDismissActiveUpdate,
+            dialogTag = SCHEDULE_EDITOR_ACTIVE_UPDATE,
+            confirmTag = SCHEDULE_EDITOR_ACTIVE_CONFIRM,
+            dismissTag = SCHEDULE_EDITOR_ACTIVE_KEEP
         )
     }
     if (state.geometryBlocked) {
@@ -769,19 +790,30 @@ private fun ConfirmDialog(
     title: String,
     message: String,
     confirm: String,
+    dismiss: String,
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    dialogTag: String? = null,
+    confirmTag: String? = null,
+    dismissTag: String? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = if (dialogTag == null) Modifier else Modifier.testTag(dialogTag),
         title = { Text(title) },
         text = { Text(message) },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(confirm) }
+            TextButton(
+                onClick = onConfirm,
+                modifier = if (confirmTag == null) Modifier else Modifier.testTag(confirmTag)
+            ) { Text(confirm) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
+            TextButton(
+                onClick = onDismiss,
+                modifier = if (dismissTag == null) Modifier else Modifier.testTag(dismissTag)
+            ) {
+                Text(dismiss)
             }
         }
     )

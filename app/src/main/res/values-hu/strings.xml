@@ -448,6 +448,7 @@
     <string name="schedules_cycle_ab">A/B</string>
     <string name="schedules_cycle_custom">Egyéni</string>
     <string name="schedules_actions">Ütemezés műveletei</string>
+    <string name="schedules_action_edit">Ütemezés szerkesztése</string>
     <string name="schedules_action_rename">Átnevezés</string>
     <string name="schedules_action_duplicate">Másolat</string>
     <string name="schedules_delete_title">Törlöd az ütemezést?</string>
@@ -465,6 +466,10 @@
     <string name="schedule_editor_empty">Ebben a ciklusban még nincs edzés. Adj hozzá egyet bármelyik naphoz.</string>
     <string name="schedule_editor_empty_day">Nincs edzés</string>
     <string name="schedule_editor_save">Mentés</string>
+    <string name="schedule_editor_active_update_title">Frissíted az aktív ütemezést?</string>
+    <string name="schedule_editor_active_update_message">A módosítások holnaptól érvényesek. A mai napra tervezett edzések változatlanok maradnak.</string>
+    <string name="schedule_editor_active_update_confirm">Ütemezés frissítése</string>
+    <string name="schedule_editor_active_update_keep">Szerkesztés folytatása</string>
     <string name="schedule_editor_saved">A ciklus mentve.</string>
     <string name="schedule_editor_day">%1$d. nap</string>
     <string name="schedule_editor_monday">Hétfő</string>
@@ -773,6 +778,10 @@
     <string name="message_workout_finished">Edzés befejezve.</string>
     <string name="message_workout_abandoned">Edzés elvetve.</string>
     <string name="message_schedule_unavailable">Ez a tervezett edzés nem indítható.</string>
+    <string name="message_schedule_start_entitlement">Ennek a tervezett edzésnek az indításához Pro szükséges.</string>
+    <string name="message_schedule_start_closed">Ez az ütemezés már nem aktív, ezért a tervezett edzés nem indítható.</string>
+    <string name="message_schedule_start_stale">Ez a tervezett edzés már nem elérhető.</string>
+    <string name="message_schedule_start_suspended">Ez a tervezett edzés szünetel, mert a Pro hozzáférés lejárt.</string>
     <string name="message_extra_set_added">Extra sorozat hozzáadva.</string>
     <string name="message_extra_set_removed">Extra sorozat törölve.</string>
     <string name="message_extra_exercise_added">Extra gyakorlat hozzáadva.</string>
@@ -947,10 +956,17 @@
     <string name="message_schedule_template_not_found">Az edzésterv nem található.</string>
     <string name="reschedule_title">Áthelyezés másik napra</string>
     <string name="quick_start_today_section">MÁRA TERVEZVE</string>
+    <string name="quick_start_other_section">TOVÁBBI EDZÉSEK</string>
     <string name="quick_start_resume">Edzés folytatása</string>
     <string name="quick_start_manual">Kézi</string>
     <string name="quick_start_recurring">Edzésterv</string>
     <string name="quick_start_open_plan">Terv megnyitása</string>
+    <string name="scheduled_start_title">%1$s indítása</string>
+    <string name="scheduled_start_body">Ez az edzés szerepel a mai tervedben.</string>
+    <string name="scheduled_start_scheduled">Tervezett edzés indítása</string>
+    <string name="scheduled_start_extra">Extra edzés indítása</string>
+    <string name="scheduled_start_which">Melyik tervezett edzést szeretnéd elindítani?</string>
+    <string name="scheduled_start_choice">%1$s, %2$s</string>
     <string name="hub_recent_title">Legutóbbi edzés</string>
     <string name="hub_recent_empty">Még nincs befejezett edzésed.</string>
     <string name="set_status_completed_label">Befejezve</string>
@@ -1615,7 +1631,7 @@
     <string name="reports_muscles_title">Vezető izmok</string>
     <string name="reports_muscles_empty">Nincs befejezett sorozat ebben a jelentésben.</string>
     <string name="founder_program_title">Founding Tester</string>
-    <string name="founder_enroll">Csatlakozás</string>
+    <string  name="founder_enroll">Csatlakozás</string>
     <string name="founder_enroll_working">Bejelentkezés…</string>
     <string name="founder_resume_sign_in">Jelentkezz be a Founder-haladás frissítéséhez</string>
     <string name="founder_welcome_account">A Founder-jelentkezés azt a Google-fiókot használja, amellyel már bejelentkeztél.</string>

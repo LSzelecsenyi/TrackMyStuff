@@ -81,7 +81,8 @@ class EntitlementDebugOverrideTest {
             MembershipPresentation(
                 badge = MembershipBadge.Program,
                 label = MembershipProgramLabel.Founder,
-                tone = MembershipTone.Active
+                tone = MembershipTone.Active,
+                companionPro = true
             ),
             membershipPresentation(resolved, FounderProgramStatus.NotEnrolled)
         )

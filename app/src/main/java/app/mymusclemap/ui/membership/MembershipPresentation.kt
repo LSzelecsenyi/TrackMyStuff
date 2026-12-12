@@ -10,6 +10,8 @@ import app.mymusclemap.domain.entitlement.FounderProgramStatus
  * whether new enrollment is open. [EffectiveEntitlement.founderRecognized] can
  * keep the Founder label when the local program record has not been restored.
  * Generic Pro is a separate chip and is not a Founder status.
+ * [MembershipPresentation.companionPro] adds that chip beside a program label
+ * that does not already say Pro, when effective access grants Pro.
  * This type does not grant or revoke access.
  */
 enum class MembershipBadge {
@@ -42,7 +44,8 @@ data class MembershipPresentation(
     val badge: MembershipBadge,
     val label: MembershipProgramLabel? = null,
     val tone: MembershipTone = MembershipTone.Pro,
-    val detail: MembershipDetail? = null
+    val detail: MembershipDetail? = null,
+    val companionPro: Boolean = false
 ) {
     val opensProgram: Boolean
         get() = badge == MembershipBadge.Program
@@ -73,7 +76,8 @@ fun membershipPresentation(
                 MembershipTone.Terminal
             } else {
                 MembershipTone.Active
-            }
+            },
+            companionPro = entitlement.grantsPro && label != MembershipProgramLabel.TesterPro
         )
     }
     if (entitlement.grantsPro) {

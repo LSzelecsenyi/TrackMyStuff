@@ -168,17 +168,28 @@ class ScheduleCycleRepository(
                     } else {
                         dao.touchSchedule(scheduleId, now)
                     }
-                    val revisionId = plan.revisionId ?: dao.insertRevision(
-                        WorkoutScheduleRevisionEntity(
-                            scheduleId = scheduleId,
-                            effectiveFrom = checkNotNull(plan.effectiveFrom).toString(),
-                            cycleMode = plan.mode.name,
-                            cycleLengthDays = plan.lengthDays
+                    val revisionId = if (plan.revisionId == null) {
+                        dao.insertRevision(
+                            WorkoutScheduleRevisionEntity(
+                                scheduleId = scheduleId,
+                                effectiveFrom = checkNotNull(plan.effectiveFrom).toString(),
+                                cycleMode = plan.mode.name,
+                                cycleLengthDays = plan.lengthDays
+                            )
                         )
-                    )
-                    if (plan.revisionId != null) {
-                        dao.updateRevision(revisionId, plan.mode.name, plan.lengthDays)
-                        dao.deletePlacementsForRevision(revisionId)
+                    } else {
+                        if (plan.effectiveFrom != null) {
+                            dao.retargetRevision(
+                                plan.revisionId,
+                                plan.effectiveFrom.toString(),
+                                plan.mode.name,
+                                plan.lengthDays
+                            )
+                        } else {
+                            dao.updateRevision(plan.revisionId, plan.mode.name, plan.lengthDays)
+                        }
+                        dao.deletePlacementsForRevision(plan.revisionId)
+                        plan.revisionId
                     }
                     val ownedSlots = dao.slotsForSchedule(scheduleId).map { it.id }.toSet()
                     plan.slots.forEach { slot ->
@@ -194,6 +205,10 @@ class ScheduleCycleRepository(
                                 templateName = slot.templateName
                             )
                         )
+                    }
+                    if (plan.discardLater) {
+                        dao.deletePlacementsForLaterRevisions(scheduleId, today.toString(), revisionId)
+                        dao.deleteLaterRevisions(scheduleId, today.toString(), revisionId)
                     }
                     CycleEditorSave.Saved
                 }

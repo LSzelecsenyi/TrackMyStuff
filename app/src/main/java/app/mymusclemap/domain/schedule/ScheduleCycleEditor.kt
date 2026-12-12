@@ -63,7 +63,8 @@ sealed interface CycleSavePlan {
         val effectiveFrom: LocalDate?,
         val mode: ScheduleCycleMode,
         val lengthDays: Int,
-        val slots: List<CycleSlot>
+        val slots: List<CycleSlot>,
+        val discardLater: Boolean = false
     ) : CycleSavePlan
 
     data object GeometryBlocked : CycleSavePlan
@@ -229,8 +230,11 @@ object CycleDrafts {
     /**
      * Where a save lands.
      * A never-activated schedule keeps one mutable draft revision.
-     * An activated schedule writes tomorrow, replacing that pending revision when it
-     * already exists. An open activation does not change geometry here.
+     * An inactive schedule that was activated before writes a definition effective today,
+     * so the next activation can use it from its start. Future pending revisions are discarded
+     * because they would otherwise hide that definition from tomorrow onward.
+     * An open activation writes tomorrow and replaces that pending revision.
+     * An open activation does not change geometry here.
      */
     fun planSave(
         today: LocalDate,
@@ -250,22 +254,56 @@ object CycleDrafts {
             return CycleSavePlan.GeometryBlocked
         }
         val slots = normalize(draft).slots.filter { it.dayIndex in 0 until draft.lengthDays }
-        if (activationCount == 0) {
-            val latest = revisions.maxWithOrNull(compareBy({ it.effectiveFrom }, { it.id }))
-            return if (latest == null) {
-                CycleSavePlan.Write(null, today, draft.mode, draft.lengthDays, slots)
-            } else {
-                CycleSavePlan.Write(latest.id, null, draft.mode, draft.lengthDays, slots)
+        if (openActivation == null) {
+            if (activationCount == 0) {
+                val latest = revisions.maxWithOrNull(compareBy({ it.effectiveFrom }, { it.id }))
+                return if (latest == null) {
+                    CycleSavePlan.Write(null, today, draft.mode, draft.lengthDays, slots)
+                } else {
+                    CycleSavePlan.Write(latest.id, null, draft.mode, draft.lengthDays, slots)
+                }
             }
+            return inactiveRevision(today, revisions, draft.mode, draft.lengthDays, slots)
         }
         val tomorrow = today.plusDays(1)
         val pending = revisions.firstOrNull { it.effectiveFrom == tomorrow }
-        val mode = openActivation?.mode ?: draft.mode
-        val length = openActivation?.lengthDays ?: draft.lengthDays
         return if (pending == null) {
-            CycleSavePlan.Write(null, tomorrow, mode, length, slots)
+            CycleSavePlan.Write(null, tomorrow, openActivation.mode, openActivation.lengthDays, slots)
         } else {
-            CycleSavePlan.Write(pending.id, null, mode, length, slots)
+            CycleSavePlan.Write(pending.id, null, openActivation.mode, openActivation.lengthDays, slots)
+        }
+    }
+
+    private fun inactiveRevision(
+        today: LocalDate,
+        revisions: List<StoredCycleRevision>,
+        mode: ScheduleCycleMode,
+        lengthDays: Int,
+        slots: List<CycleSlot>
+    ): CycleSavePlan.Write {
+        val todayRevision = revisions.firstOrNull { it.effectiveFrom == today }
+        val future = revisions
+            .filter { it.effectiveFrom.isAfter(today) }
+            .minWithOrNull(compareBy({ it.effectiveFrom }, { it.id }))
+        val hasLater = revisions.any { it.effectiveFrom.isAfter(today) }
+        return when {
+            todayRevision != null -> CycleSavePlan.Write(
+                todayRevision.id,
+                null,
+                mode,
+                lengthDays,
+                slots,
+                discardLater = hasLater
+            )
+            future != null -> CycleSavePlan.Write(
+                future.id,
+                today,
+                mode,
+                lengthDays,
+                slots,
+                discardLater = true
+            )
+            else -> CycleSavePlan.Write(null, today, mode, lengthDays, slots)
         }
     }
 

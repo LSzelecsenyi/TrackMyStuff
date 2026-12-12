@@ -91,7 +91,7 @@ class StartWorkoutGroupingTest {
     }
 
     @Test
-    fun anAccessiblePlanScheduledTodayStaysInTodayAndNotInThePlanList() {
+    fun anAccessiblePlanScheduledTodayStaysInTodayAndInTheOrdinaryList() {
         val plans = listOf(plan(1, "Today"), plan(2, "Later"))
         val decision = decide(phase = FreeAccessPhase.NotRequired, selected = emptySet(), plans = plans)
         val grouped = StartWorkoutGrouping.group(
@@ -103,7 +103,7 @@ class StartWorkoutGroupingTest {
         assertEquals(listOf(2L), grouped.available.map { it.template.id })
         assertTrue(grouped.locked.isEmpty())
         assertEquals(
-            listOf(2L),
+            listOf(1L, 2L),
             StartWorkoutGrouping.pickerTemplates(plans, grouped, canSchedule = true).map { it.template.id }
         )
         assertEquals(

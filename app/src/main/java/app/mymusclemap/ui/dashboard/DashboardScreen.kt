@@ -109,6 +109,7 @@ import app.mymusclemap.ui.units.LocalUnitSystem
 internal const val OVERVIEW_SETTINGS = "overview-settings"
 internal const val OVERVIEW_WEIGHT_CHART_PLOT = "overview_weight_chart_plot"
 internal const val OVERVIEW_MEMBERSHIP_BADGE = "overview-membership-badge"
+internal const val OVERVIEW_MEMBERSHIP_PRO = "overview-membership-pro"
 internal const val OVERVIEW_MEMBERSHIP_INFO = "overview-membership-info"
 private val HeatmapCoachCalloutSpace = 176.dp
 
@@ -259,6 +260,7 @@ fun DashboardScreen(
                         membershipInfoOpen = true
                     }
                 },
+                onProAccessClick = { membershipInfoOpen = true },
                 onOpenSettings = onOpenSettings
             )
             if (state.onboarding.reminderVisible) {
@@ -424,7 +426,7 @@ fun DashboardScreen(
             onAcknowledge = onAcknowledgeTrainingComplete
         )
     }
-    if (membershipInfoOpen && membership.explainsPro) {
+    if (membershipInfoOpen) {
         MembershipInfoDialog(
             onDismiss = { membershipInfoOpen = false }
         )
@@ -556,6 +558,7 @@ private fun OverviewHeader(
     today: LocalDate,
     membership: MembershipPresentation,
     onMembershipClick: () -> Unit,
+    onProAccessClick: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val dateRange = UiFormatters.inclusiveDateRange(
@@ -615,6 +618,9 @@ private fun OverviewHeader(
                     presentation = membership,
                     onClick = onMembershipClick
                 )
+                if (membership.companionPro) {
+                    ProAccessChip(onClick = onProAccessClick)
+                }
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier
@@ -697,6 +703,26 @@ private fun MembershipBadgeChip(
             .background(container)
             .clickable(role = Role.Button, onClick = onClick)
             .testTag(OVERVIEW_MEMBERSHIP_BADGE)
+            .semantics { contentDescription = description }
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    )
+}
+
+@Composable
+private fun ProAccessChip(onClick: () -> Unit) {
+    val description = stringResource(R.string.membership_badge_pro_description)
+    Text(
+        text = stringResource(R.string.membership_badge_pro),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .padding(end = 2.dp)
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(OVERVIEW_MEMBERSHIP_PRO)
             .semantics { contentDescription = description }
             .padding(horizontal = 10.dp, vertical = 6.dp)
     )
